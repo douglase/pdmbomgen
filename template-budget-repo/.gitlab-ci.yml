@@ -49,8 +49,10 @@ pages:
       vault_web="$(echo "$vault_web" | sed -E 's#(https?://)[^/@]*@#\1#')"   # strip embedded credentials
       export BOM_SOURCE_URL="$vault_web/-/blob/$(git -C vault-src rev-parse HEAD)/$VAULT_BOM_PATH"
       prev=$(git -C vault-src log -2 --format=%H -- "$VAULT_BOM_PATH" | sed -n 2p)
-      if [ -n "$prev" ] && git -C vault-src show "$prev:$VAULT_BOM_PATH" > prev_bom; then
-        export BOM_PREV_FILE="$PWD/prev_bom"
+      bom_name="${VAULT_BOM_PATH##*/}"
+      bom_ext=""; case "$bom_name" in *.*) bom_ext=".${bom_name##*.}" ;; esac   # keep .xml/.csv so the diff parses the right format
+      if [ -n "$prev" ] && git -C vault-src show "$prev:$VAULT_BOM_PATH" > "prev_bom$bom_ext"; then
+        export BOM_PREV_FILE="$PWD/prev_bom$bom_ext"
       fi
     - pip install -r requirements.txt
     - bash scripts/build_pages.sh "vault-src/$VAULT_BOM_PATH" "$BOM_CONFIG" public

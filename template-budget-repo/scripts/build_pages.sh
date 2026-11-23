@@ -23,6 +23,8 @@ config=${2:-bomgen.toml}
 outdir=${3:-_site}
 stem=$(basename "$input")
 stem=${stem%.*}
+in_name=$(basename "$input")
+ext=""; case "$in_name" in *.*) ext=".${in_name##*.}" ;; esac   # diff baselines keep it (.xml vs .csv parsing)
 BOMGEN=${BOMGEN:-bomgen}   # console script installed from requirements.txt
 
 # Say up front exactly which pdmbomgen compiles this build — the version
@@ -54,8 +56,8 @@ if [ "$have_git" = 1 ]; then
     # (tag pages diff against the previous tag below).
     prev_commit=$(git log -2 --format=%H -- "$input" 2>/dev/null | sed -n 2p)
     if [ -n "$prev_commit" ] && git show "$prev_commit:$input" \
-            > "$tmp/prev_input" 2>/dev/null; then
-        diffargs=(--diff-against "$tmp/prev_input")
+            > "$tmp/prev_input$ext" 2>/dev/null; then
+        diffargs=(--diff-against "$tmp/prev_input$ext")
     fi
 
     # Build-provenance facts (repo/branch/commit + source-file link); CI env
@@ -133,8 +135,8 @@ if [ "${BUILD_HISTORY:-0}" = "1" ] && [ "$have_git" = 1 ]; then
         fi
         tdiff=()
         if [ -n "$prev_tag" ] && git show "$prev_tag:$input" \
-                > "$workdir/prev_input" 2>/dev/null; then
-            tdiff=(--diff-against "$workdir/prev_input")
+                > "$workdir/prev_input$ext" 2>/dev/null; then
+            tdiff=(--diff-against "$workdir/prev_input$ext")
         fi
         tagdate=$(git log -1 --format=%ad --date=short "$tag" 2>/dev/null || true)
         label="$tag${tagdate:+ ($tagdate)}"
