@@ -426,6 +426,11 @@ clones the vault repo for the export:
 - Config-given paths resolve **relative to the config file**, so
   historical tag rebuilds (§5.5) read each tag's own tables. CLI overrides:
   `--specs-csv` / `--costs-csv`. Missing files warn (V13/V16), never abort.
+  Configured tables are joined on **every** build — not only budget
+  builds — so even a plain BOM page carries the V13/V16 warnings and the
+  dedicated orphan box listing each spec/cost row that matches no PDM
+  element (rows planned ahead of CAD stay visible until the parts reach
+  the export).
 - `build_pages.sh` takes `BOM_SOURCE_REV` / `BOM_SOURCE_URL` /
   `BOM_PREV_FILE` env overrides so a budget repo can stamp provenance and
   diff-highlighting from its vault *clone*'s history instead of its own.
@@ -529,10 +534,10 @@ Config lookup order: `--config PATH` → `./bomgen.toml` → built-in defaults.
 | V10 | budget requested but the specs column is missing, or leaf parts are covered by no spec | warning (parts land in "(unassigned)" — budget gaps visible, not silent) |
 | V11 | a row lists multiple spec references | warning (only the first is used for cost rollup) |
 | V12 | a spec'd item nested inside another spec'd subtree | warning (possible double-counted cost) |
-| V13 | specs-table (D14) issues: configured file missing, or rows naming files absent from this BOM | warning (stale assignments surface instead of rotting) |
+| V13 | specs-table (D14) issues: configured file missing, or rows naming files absent from this BOM (planned ahead of CAD, or stale) | warning; the orphan rows are also listed individually in a dedicated box on the BOM page and dashboard |
 | V14 | specs table overrides a differing value from the export's specs column | warning (the committed table is authoritative) |
 | V15 | costs-table rows that are duplicates (first wins) or hold unparseable values | warning |
-| V16 | costs-table issues: configured file missing, specs with no cost entry (budget total incomplete), or cost rows naming no live spec | warning |
+| V16 | costs-table issues: configured file missing, specs with no cost entry (budget total incomplete), or cost rows naming no spec in this BOM yet | warning; orphan cost rows join the same dedicated box as V13's |
 | R1 | duplicate dotted path repaired by re-appending zeros ("2.1"→"2.10") iff result equals next expected sibling — recovers Excel float-mangling of two-segment item numbers | warning (export direct from PDM to avoid entirely) |
 
 Errors abort before writing outputs. Warnings print to stderr **and render

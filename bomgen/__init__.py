@@ -708,11 +708,14 @@ def read_spec_table(path: Path, warnings: list[str]) -> dict[str, dict]:
 
 
 def apply_spec_table(root: BomNode, table: dict[str, dict],
-                     warnings: list[str]) -> None:
+                     warnings: list[str]) -> list[dict]:
     """Assign specs from the external table onto the tree by filename. The
     table is the curated source, so where a node already carries a different
     spec from the export's specs column, the table wins (V14). Table rows
-    matching no BOM file are reported stale (V13), never silently dropped."""
+    matching no BOM file are reported (V13), never silently dropped — they
+    are either stale or ahead of CAD (a planned part not exported from PDM
+    yet). Returns those orphan entries ({"file", "specs"}) so the BOM page
+    can list them individually."""
     matched: set[str] = set()
     overrode: dict[str, int] = {}
     for n in preorder(root):
@@ -727,19 +730,21 @@ def apply_spec_table(root: BomNode, table: dict[str, dict],
         n.specs = list(entry["specs"])
         n.spec = n.specs[0]
     stale = sorted(set(table) - matched)
+    orphans = [table[k] for k in stale]
     if stale:
         examples = ", ".join(table[k]["file"] for k in stale[:3])
         warnings.append(
             f"V13: {len(stale)} specs-table "
             f"{'entry matches' if len(stale) == 1 else 'entries match'} "
-            f"no file in this BOM (e.g. {examples}) — stale row(s) in "
-            "the specs file, or the part left the assembly")
+            f"no file in this BOM (e.g. {examples}) — the part is not in "
+            "the PDM export yet, or the row is stale")
     if overrode:
         examples = ", ".join(sorted(overrode)[:3])
         warnings.append(
             f"V14: specs table overrides the export's specs column on "
             f"{len(overrode)} file(s) (e.g. {examples}) — the committed "
             "table is authoritative")
+    return orphans
 
 
 def _parse_money(s: str) -> float | None:
@@ -901,16 +906,20 @@ def budget_rollup(root: BomNode, cfg: dict, warnings: list[str],
         warnings.append(
             f"V16: {len(uncosted)} spec(s) have no entry in the costs file "
             f"(e.g. {', '.join(uncosted[:3])}) — budget total is incomplete")
+    orphan_costs: list[dict] = []
     if costs is not None:
         group_keys = {_spec_key(s["name"]) for s in specs_out}
-        unknown = sorted(c["spec"] for k, c in costs.items()
-                         if k not in group_keys)
-        if unknown:
+        orphan_costs = sorted((c for k, c in costs.items()
+                               if k not in group_keys),
+                              key=lambda c: c["spec"])
+        if orphan_costs:
+            unknown = [c["spec"] for c in orphan_costs]
             warnings.append(
                 f"V16: {len(unknown)} costs-file "
                 f"{'entry matches' if len(unknown) == 1 else 'entries match'} "
                 f"no spec in this BOM (e.g. {', '.join(unknown[:3])}) — "
-                "stale row(s), or the spec has no assigned parts")
+                "no parts carry that spec in the PDM export yet, or the "
+                "row is stale")
     ug = groups.get(UNASSIGNED, {"lines": {}})
     ulines = list(ug["lines"].values())
     costed = [s for s in specs_out if s["cost"] and s["cost"]["best"] is not None]
@@ -921,6 +930,7 @@ def budget_rollup(root: BomNode, cfg: dict, warnings: list[str],
                         "cost": None},
         "costed": costs is not None,
         "costCols": list(cost_cols or []),
+        "orphanCosts": orphan_costs,
         "counts": {
             "specs": len(specs_out),
             "lines": sum(len(s["lines"]) for s in specs_out),
@@ -1295,7 +1305,8 @@ def write_html(root: BomNode, cfg: dict, src_name: str, out: Path,
                source_rev: str = "", historical: str = "",
                current_href: str = "../../index.html",
                dashboard_href: str = "",
-               provenance: dict | None = None) -> None:
+               provenance: dict | None = None,
+               orphans: dict | None = None) -> None:
     """xlsx_href: URL/relative path to the sibling .xlsx (empty -> the
     download button is removed client-side). When publishing to GitHub or
     GitLab Pages the .xlsx is deployed next to the HTML, so a bare filename
@@ -1347,7 +1358,8 @@ def write_html(root: BomNode, cfg: dict, src_name: str, out: Path,
             .replace("__DASHBOARD_HREF__", html.escape(dashboard_href, quote=True))
             .replace("__HISTORICAL__", _historical_html(historical, current_href))
             .replace("__PROVENANCE__", _provenance_html(cfg, provenance))
-            .replace("__WARNBOX__", _warnbox_html(warnings)))
+            .replace("__WARNBOX__", _warnbox_html(warnings))
+            .replace("__ORPHANS__", _orphans_html(orphans)))
     out.write_text(page, encoding="utf-8")
 
 
@@ -1440,6 +1452,38 @@ def _warnbox_html(warnings: list[str]) -> str:
             f"— verify before use:</strong><ul>{items}</ul></div>")
 
 
+def _orphans_html(orphans: dict | None) -> str:
+    """Dedicated box listing every specs-table and costs-table row that
+    matches no element of the PDM export — planned-ahead-of-CAD rows, or
+    stale ones. Unlike the V13/V16 banner lines (counts with three
+    examples, truncated past BANNER_MAX), this names each row, so the BOM
+    page shows exactly what the budget expects that PDM does not yet have.
+    orphans = {"specs": [{"file","specs"}...], "costs": [cost records...]}.
+    Empty/None -> no box."""
+    if not orphans or not (orphans.get("specs") or orphans.get("costs")):
+        return ""
+    rows = []
+    for e in orphans.get("specs", []):
+        rows.append(f"<li><code>{html.escape(e['file'])}</code> &rarr; "
+                    f"{html.escape('; '.join(e['specs']))} "
+                    "<span>(spec assignment)</span></li>")
+    for c in orphans.get("costs", []):
+        best = (f" — Best ${c['best']:,.0f}" if c.get("best") is not None
+                else "")
+        note = f" — {html.escape(c['note'])}" if c.get("note") else ""
+        rows.append(f"<li><code>{html.escape(c['spec'])}</code>"
+                    f"{html.escape(best)}{note} "
+                    "<span>(costed spec)</span></li>")
+    n = len(rows)
+    return ('<div id="orphanbox"><strong>&#9888; Listed in the budget '
+            f'tables but not in this BOM ({n} '
+            f'row{"" if n == 1 else "s"}):</strong> '
+            'parts planned ahead of the PDM export, or stale table rows '
+            '— each resolves when the element appears in the export, or '
+            'by pruning the row.'
+            f'<ul>{"".join(rows)}</ul></div>')
+
+
 def _source_link_html(src_name: str, source_url: str) -> str:
     """Return ``<code>src_name</code>`` or a hyperlinked variant.
 
@@ -1456,7 +1500,8 @@ def write_dashboard(rollup: dict, cfg: dict, src_name: str, out: Path,
                     bom_href: str = "", source_rev: str = "",
                     historical: str = "",
                     current_href: str = "../../dashboard.html",
-                    provenance: dict | None = None) -> None:
+                    provenance: dict | None = None,
+                    orphans: dict | None = None) -> None:
     """Spec/RFQ budget dashboard: one self-contained page (same packaging as
     the BOM report) rolling the BOM up by spec document — stat tiles, a
     collapsible group per spec with its line items, filtering, and a download
@@ -1481,7 +1526,8 @@ def write_dashboard(rollup: dict, cfg: dict, src_name: str, out: Path,
             .replace("__BOM_HREF__", html.escape(bom_href, quote=True))
             .replace("__HISTORICAL__", _historical_html(historical, current_href))
             .replace("__PROVENANCE__", _provenance_html(cfg, provenance))
-            .replace("__WARNBOX__", _warnbox_html(warnings)))
+            .replace("__WARNBOX__", _warnbox_html(warnings))
+            .replace("__ORPHANS__", _orphans_html(orphans)))
     out.write_text(page, encoding="utf-8")
 
 
@@ -1574,24 +1620,29 @@ def main(argv=None) -> int:
     costs = None
     cost_cols: list[str] = []
     external_specs = False
-    if a.budget or a.dashboard:
-        # config-given table paths resolve relative to the config file, so a
-        # historical tag rebuild (-c <extracted tree>/bomgen.toml) reads the
-        # tag's own tables, not today's; CLI flags resolve from cwd as typed
-        base = (Path(cfg["_config_path"]).parent if cfg.get("_config_path")
-                else Path("."))
-        specs_path = a.specs_csv or ((base / bcfg["specs_file"])
-                                     if bcfg.get("specs_file") else None)
+    orphans: dict = {"specs": [], "costs": []}
+    # config-given table paths resolve relative to the config file, so a
+    # historical tag rebuild (-c <extracted tree>/bomgen.toml) reads the
+    # tag's own tables, not today's; CLI flags resolve from cwd as typed
+    base = (Path(cfg["_config_path"]).parent if cfg.get("_config_path")
+            else Path("."))
+    specs_path = a.specs_csv or ((base / bcfg["specs_file"])
+                                 if bcfg.get("specs_file") else None)
+    costs_path = a.costs_csv or ((base / bcfg["costs_file"])
+                                 if bcfg.get("costs_file") else None)
+    # the tables are checked whenever they are configured — not only on
+    # budget builds — so a plain BOM page still warns about specs/costs
+    # that match no PDM element (rows planned ahead of CAD, or stale)
+    tables_configured = specs_path is not None or costs_path is not None
+    if a.budget or a.dashboard or tables_configured:
         if specs_path is not None:
             if specs_path.is_file():
-                apply_spec_table(root, read_spec_table(specs_path, warnings),
-                                 warnings)
+                orphans["specs"] = apply_spec_table(
+                    root, read_spec_table(specs_path, warnings), warnings)
                 external_specs = True
             else:
                 warnings.append(f"V13: specs file not found: {specs_path} — "
                                 "table-based spec assignment skipped")
-        costs_path = a.costs_csv or ((base / bcfg["costs_file"])
-                                     if bcfg.get("costs_file") else None)
         if costs_path is not None:
             if costs_path.is_file():
                 costs, cost_cols = read_cost_table(costs_path, warnings)
@@ -1601,8 +1652,9 @@ def main(argv=None) -> int:
     rollup = (budget_rollup(root, cfg, warnings, header, costs=costs,
                             cost_cols=cost_cols,
                             external_specs=external_specs)
-              if (a.budget or a.dashboard) else None)
+              if (a.budget or a.dashboard or tables_configured) else None)
     if rollup is not None:
+        orphans["costs"] = rollup.get("orphanCosts", [])
         rollup["diffed"] = a.diff_against is not None
 
     if not a.quiet:
@@ -1678,7 +1730,8 @@ def main(argv=None) -> int:
             href = _sibling(xlsx_out, p)
         write_html(root, cfg, a.input.name, p, warnings, xlsx_href=href,
                   source_rev=a.source_rev, historical=a.historical,
-                  dashboard_href=_sibling(dash_out, p), provenance=prov)
+                  dashboard_href=_sibling(dash_out, p), provenance=prov,
+                  orphans=orphans)
         html_out = p
         did = True
         if not a.quiet:
@@ -1698,7 +1751,7 @@ def main(argv=None) -> int:
                         budget_href=_sibling(budget_out, dash_out),
                         bom_href=_sibling(html_out, dash_out),
                         source_rev=a.source_rev, historical=a.historical,
-                        provenance=prov)
+                        provenance=prov, orphans=orphans)
         did = True
         if not a.quiet:
             print(f"wrote {dash_out}")

@@ -138,14 +138,22 @@ _Every warning appears in the yellow banner at the top of every output and in th
 | V10 | Parts covered by no spec, or the specs column is missing | Add specs.csv rows (or map the column) |
 | V11 | A file lists several specs | Nothing — the first listed is the budget category |
 | V12 | A spec'd item sits inside another spec'd subtree | Check for double-counted cost |
-| V13 | A specs.csv row matches no BOM file, or the file is missing | Delete the stale row or fix the path |
+| V13 | A specs.csv row matches no BOM file — planned ahead of CAD, or stale | Nothing if the part is coming; otherwise delete the row |
 | V14 | specs.csv overrides the export's specs column | Nothing — the table is authoritative |
 | V15 | A costs.csv row is a duplicate or holds an unparseable value | Fix the row |
-| V16 | A spec is uncosted, a cost row is stale, or the costs file is missing | Add or prune costs.csv rows |
+| V16 | A spec is uncosted, a cost row matches no spec in the BOM yet, or the costs file is missing | Add or prune costs.csv rows |
 
 **NOTE:** the build log also prints `info:` lines with the effective `spec_url_template`,
 how many groups got linked, and the costed totals.
 When something doesn't show up on the dashboard, read those lines first.
+
+Rows that match no PDM element get more than a count:
+the BOM page and the dashboard show a dedicated
+**"Listed in the budget tables but not in this BOM"** box
+naming every such spec assignment and costed spec —
+your early-planning rows stay visible until the parts reach the PDM export.
+The check runs whenever the tables are configured,
+even on builds that produce only the BOM page.
 
 ## Choose where the files live
 _In the vault repository for simplicity, or in a budget repository for separation._
