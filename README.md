@@ -27,7 +27,7 @@ _What must be installed, and what pip installs for you._
 
 - Python 3.11 or later (the standard-library `tomllib` is required).
 - [openpyxl](https://openpyxl.readthedocs.io/) — the only runtime dependency; pip installs it automatically.
-- [pytest](https://docs.pytest.org/) — tests only; installed by `pip install ".[test]"`.
+- [pytest](https://docs.pytest.org/en/stable/) — tests only; installed by `pip install ".[test]"`.
 
 ## Installation
 _How to install for use, and how to install for editing._
