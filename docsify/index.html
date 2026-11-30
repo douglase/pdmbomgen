@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT
+     SPDX-FileCopyrightText: 2026 E Douglas, University of Arizona and contributors
+     pdmbomgen guide: a docsify site rendering the repository's Markdown
+     docs client-side. All assets are vendored (docsify and Prism;
+     provenance is recorded in the repository's third-party notes) so
+     the page loads with no CDN. Assembled into the published site by
+     scripts/build_docsify.sh. -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>pdmbomgen guide</title>
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="pdmbomgen: SOLIDWORKS PDM BOM exports to shareable Excel, HTML, and budget reports">
+  <link rel="stylesheet" href="vendor/vue.css">
+  <style>
+    :root { --theme-color: #1a4d7c; }
+    .sidebar > h1 { font-weight: 700; }
+    .markdown-section code { color: #1a4d7c; }
+  </style>
+</head>
+<body>
+  <div id="app">Loading the guide…</div>
+  <script>
+    window.$docsify = {
+      name: 'pdmbomgen',
+      repo: 'douglase/pdmbomgen',
+      homepage: 'home.md',
+      loadSidebar: true,
+      subMaxLevel: 2,
+      auto2top: true,
+      search: {
+        placeholder: 'Search the guide',
+        depth: 3,
+        // Explicit list: 'auto' would also fetch the sidebar's external
+        // links (e.g. ../docs/) as Markdown routes and 404.
+        paths: ['/', '/README', '/BUDGET_GUIDE', '/BUDGET_TUTORIAL',
+                '/PAGES_SETUP', '/BUDGET_PLAN', '/MATERIALS_DB_PLAN',
+                '/BOMGEN_DESIGN', '/LICENSE-NOTES'],
+      },
+    };
+  </script>
+  <script src="vendor/docsify.min.js"></script>
+  <script src="vendor/search.min.js"></script>
+  <script src="vendor/prism-bash.min.js"></script>
+  <script src="vendor/prism-python.min.js"></script>
+  <script src="vendor/prism-toml.min.js"></script>
+  <script src="vendor/prism-yaml.min.js"></script>
+</body>
+</html>

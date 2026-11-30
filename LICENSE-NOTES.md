@@ -50,13 +50,28 @@ numbers as the CSV fixture for consistency between test fixtures.
 snapshot computed by parsing the fixtures above) with no independent
 provenance of its own.
 
-## 5. Fonts / embedded assets
+## 5. Fonts / vendored assets
 
-None. `bomgen/template.html` — the only HTML this project ships or
-generates — uses system font stacks only (no `@font-face`, no bundled or
-CDN-loaded fonts) and inline Unicode glyphs (▾ ▸ ⚠ ⬇) in place of icon
-fonts or images. There is nothing vendored anywhere in this repository:
-no fonts, images, minified JS/CSS, or `vendor/`/`third_party/` directories.
+`bomgen/template.html` — the only HTML this project generates — uses
+system font stacks only (no `@font-face`, no bundled or CDN-loaded
+fonts) and inline Unicode glyphs (▾ ▸ ⚠ ⬇) in place of icon fonts or
+images. Generated pages therefore vendor nothing.
+
+`docsify/vendor/` is the one vendored directory in the repository. It
+holds the client-side docsify documentation site served under `/guide/`
+of the published Pages site (see `scripts/build_docsify.sh`), copied
+unmodified from the official npm release tarballs, except that the
+Google Fonts `@import` was removed from `vue.css` so the guide makes no
+external requests:
+
+| File(s) | Project | Version | License |
+|---|---|---|---|
+| `docsify.min.js`, `search.min.js`, `vue.css` | [docsify](https://github.com/docsifyjs/docsify) | 4.13.1 | MIT |
+| `prism-*.min.js` | [Prism](https://github.com/PrismJS/prism) | 1.29.0 | MIT |
+
+Both licenses were verified from the `LICENSE` files inside the npm
+tarballs at those versions. docsify's minified bundle itself inlines its
+MIT-licensed dependencies (e.g. marked, tinydate) per its own build.
 
 ## 6. Enforced license scanning
 
