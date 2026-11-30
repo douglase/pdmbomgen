@@ -48,12 +48,14 @@ automatically** from these two files within a few minutes.
 1. Open the budget repository page in your browser.
 2. Click the file you want to change — `costs.csv` or `specs.csv`.
 3. Click the **Download** button (the arrow icon near the top right of
-   the file view).
+   the file view). GitLab's reference for working with repository
+   files: [File management](https://docs.gitlab.com/user/project/repository/files/).
 4. The file lands in your Downloads folder.
 
 **NOTE:** for a one-cell fix you can skip Excel entirely: click
 **Edit → Edit single file** instead, change the text right in the
-browser, and jump to Step 5.
+browser, and jump to Step 5
+(GitLab docs: [Web editor](https://docs.gitlab.com/user/project/repository/web_editor/)).
 
 ---
 
@@ -153,7 +155,8 @@ Do **NOT**:
 ## Step 5: Upload it back
 
 1. Back on the repository page, open the same file and click
-   **Replace** (on GitLab: the file view's **⋮ / Replace** button).
+   **Replace** (on GitLab: the file view's **⋮ / Replace** button —
+   GitLab docs: [File management](https://docs.gitlab.com/user/project/repository/files/)).
 2. Choose your saved file.
 3. In the **Commit message** box, write a one-line note about what you
    changed — this is the budget's audit trail, e.g.
@@ -168,7 +171,8 @@ number, when, and why — something a shared spreadsheet never tells you.
 ## Step 6: Watch it publish
 
 - The site rebuilds automatically; under **Build → Pipelines** you can
-  watch it run (a few minutes).
+  watch it run (a few minutes — GitLab docs:
+  [CI/CD pipelines](https://docs.gitlab.com/ci/pipelines/)).
 - When the pipeline shows a green check, refresh the dashboard — your
   numbers are live, and the Excel workbook download now contains them.
 - Nothing happened after ~10 minutes? Ask whoever set up the

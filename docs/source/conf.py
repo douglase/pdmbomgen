@@ -108,6 +108,9 @@ linkcheck_allowed_redirects = {
     r'https://github.com/settings/.*': r'https://github.com/login.*',
     # Read the Docs redirects bare project URLs to /en/stable/.
     r'https://openpyxl\.readthedocs\.io/': r'https://openpyxl\.readthedocs\.io/en/stable/',
+    # GitLab docs restructure their paths from time to time but redirect on
+    # the same host; a same-host redirect still proves the link works.
+    r'https://docs\.gitlab\.com/.*': r'https://docs\.gitlab\.com/.*',
 }
 
 linkcheck_ignore = [
