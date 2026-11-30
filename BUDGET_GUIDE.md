@@ -3,6 +3,8 @@ _How to group a BOM into procurement categories, attach dollars and export-contr
 
 This guide covers the spec and budget features of [pdmbomgen](README.md).
 For the design rationale, see [`BOMGEN_DESIGN.md`](BOMGEN_DESIGN.md) §5.4 and decision D14.
+Maintaining the sheets in Excel without any developer tools?
+Start with the step-by-step [`BUDGET_TUTORIAL.md`](BUDGET_TUTORIAL.md) instead.
 
 > [!Important]
 > The two CSV tables below are the cost model of record.

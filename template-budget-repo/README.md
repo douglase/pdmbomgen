@@ -53,6 +53,9 @@ remove columns freely. Worked examples for both tables are in
 
 Commit a change to either table (or wait for the weekly schedule to pick
 up vault and tool changes) and the site rebuilds.
+**Non-developers maintaining these sheets in Excel:** follow
+`BUDGET_TUTORIAL.md` in the pdmbomgen repository — a browser and Excel
+are all it needs.
 
 ## Set it up
 _One-time steps from empty repository to live dashboard._

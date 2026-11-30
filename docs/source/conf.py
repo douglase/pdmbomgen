@@ -27,6 +27,7 @@ _REPO = Path(__file__).resolve().parents[2]
 _DOCS = [
     'README.md',
     'BUDGET_GUIDE.md',
+    'BUDGET_TUTORIAL.md',
     'PAGES_SETUP.md',
     'BUDGET_PLAN.md',
     'MATERIALS_DB_PLAN.md',
