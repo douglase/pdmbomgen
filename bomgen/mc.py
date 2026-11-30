@@ -29,6 +29,8 @@ from __future__ import annotations
 
 import re
 
+from bomgen import _parse_money  # circular-safe: bomgen imports mc lazily
+
 __all__ = ["parse_uncertainty", "simulate", "UncertaintyError"]
 
 
@@ -56,7 +58,11 @@ _ASYM_RE = re.compile(rf"^\+({_NUM})(%?)/?-({_NUM})(%?)$")
 
 
 def _number(tok: str) -> float:
-    return float(tok.replace("$", "").replace(",", ""))
+    # a regex-matched NUMBER token always parses, so _parse_money's
+    # None/non-finite branches cannot fire here
+    value = _parse_money(tok)
+    assert value is not None
+    return value
 
 
 def parse_uncertainty(cell: str, best: float) -> tuple[float, float]:
