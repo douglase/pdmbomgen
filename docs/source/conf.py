@@ -116,7 +116,6 @@ linkcheck_allowed_redirects = {
 linkcheck_ignore = [
     r'https?://[^/]*example\.edu/.*',   # placeholder hosts in config examples
     r'https?://<.*',                    # <user-or-org>-style URL shapes in prose
-    r'https?://escpdm\.as\.arizona\.edu/.*',  # VPN-only PDM web viewer
     r'https?://doi\.org/10\.5555/.*',   # demo DOI in the example costs table
     r'https://img\.shields\.io/.*',     # badge image service rate-limits checkers
     r'https://github\.com/douglase/pdmbomgen/actions.*',  # 403 to unauthenticated link checkers

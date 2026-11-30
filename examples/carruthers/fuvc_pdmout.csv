@@ -1,0 +1,19 @@
+Level,Qty,Number,Name,Config,Rev,Description,Found In,COTS,Material,Mass
+1,1,FUVC-AS001.SLDASM,Far Ultraviolet Camera/Spectrograph,Flight,B,Electrographic Schmidt camera and objective-grating spectrograph for lunar-surface ultraviolet astronomy,D:\NRL_PDM\FUV\APOLLO16\Flight,,,
+1.1,1,  FUVC-AS002.SLDASM,Schmidt Optical Assembly,Default,B,f/1.0 Schmidt telescope with objective grating for the spectrographic mode,D:\NRL_PDM\FUV\APOLLO16\Flight,,,
+1.1.1,1,    FUVC-OP001.SLDPRT,Schmidt Primary Mirror,Default,A,76 mm electroformed primary with rhenium reflective coating,D:\NRL_PDM\FUV\APOLLO16\Flight,,Electroformed Nickel,0.82
+1.1.2,1,    FUVC-OP002.SLDPRT,Objective Grating,Default,A,Ruled grating for the far-ultraviolet spectrographic mode,D:\NRL_PDM\FUV\APOLLO16\Flight,,Fused Silica,0.31
+1.1.3,1,    FUVC-OP003.SLDPRT,Optical Barrel,Default,,Primary and grating metering structure,D:\NRL_PDM\FUV\APOLLO16\Flight,,Aluminum 6061-T6,1.44
+1.2,1,  FUVC-AS003.SLDASM,Electrographic Detector Assembly,Default,B,Electron-recording camera: photocathode converts far-UV to electrons recorded on film,D:\NRL_PDM\FUV\APOLLO16\Flight,,,
+1.2.1,1,    FUVC-DT001.SLDPRT,Potassium Bromide Photocathode,Default,A,Far-UV photocathode; insensitive to visible light,D:\NRL_PDM\FUV\APOLLO16\Flight,,Potassium Bromide,0.05
+1.2.2,1,    FUVC-DT002.SLDPRT,Film Transport Mechanism,Default,B,Motor-driven advance for the electron-recording film,D:\NRL_PDM\FUV\APOLLO16\Flight,,Stainless 303,1.9
+1.2.3,1,    FUVC-DT003.SLDPRT,Sealed Film Canister,Default,A,Removable canister returned to Earth by the crew,D:\NRL_PDM\FUV\APOLLO16\Flight,,Aluminum 6061-T6,0.6
+1.2.4,1,    FUVC-EL001.SLDPRT,High-Voltage Supply,Default,A,Accelerating potential for the electrographic tube,D:\NRL_PDM\FUV\APOLLO16\Flight,,,1.2
+1.3,1,  FUVC-AS004.SLDASM,Tripod and Azimuth Mount,Default,A,Lunar-surface deployment stand with azimuth table and elevation clamp,D:\NRL_PDM\FUV\APOLLO16\Flight,,,
+1.3.1,3,    FUVC-MH001.SLDPRT,Tripod Leg,Default,A,Deployable leg with dust pad,D:\NRL_PDM\FUV\APOLLO16\Flight,,Aluminum 6061-T6,0.7
+1.3.2,1,    FUVC-MH002.SLDPRT,Azimuth Table,Default,A,Graduated table for repointing between targets,D:\NRL_PDM\FUV\APOLLO16\Flight,,Aluminum 6061-T6,1.1
+1.3.3,1,    FUVC-MH003.SLDPRT,Elevation Clamp,Default,,Friction clamp for elevation setting,D:\NRL_PDM\FUV\APOLLO16\Flight,,Stainless 303,0.35
+1.3.4,12,    91251A540_Socket Head Cap Screw.SLDPRT,,Default,,,D:\NRL_PDM\FUV\APOLLO16\Flight,X,Stainless 18-8,0.004
+1.4,1,  FUVC-EL002.SLDPRT,Battery Pack,Default,A,Self-contained power for the lunar-surface sortie,D:\NRL_PDM\FUV\APOLLO16\Flight,,,3.1
+1.5,1,  FUVC-TH001.SLDPRT,Thermal Blanket,Default,,Gold-surfaced blanket for lunar daytime thermal control,D:\NRL_PDM\FUV\APOLLO16\Flight,,,0.4
+1.6,1,  FUVC-MH004.SLDPRT,Deployment Handle,Default,,Crew handhold for carry and leveling,D:\NRL_PDM\FUV\APOLLO16\Flight,,Aluminum 6061-T6,0.25

@@ -149,14 +149,21 @@ The seed is fixed, so CI builds reproduce exactly.
 - **P50** — the median total; a budget at P50 overruns half the time.
 - **P70** — NASA's budgeting confidence level; the headline number.
 - **P84 / P16** — the ±1σ band, quoted astronomy-style:
-  `$36,933 +$9,035/−$7,898`.
+  `$249,322 +$97,359/−$64,867`.
 - **The S-curve** — cost vs confidence, P1 through P99; the dashed guide
   marks P70 and the vertical rule marks the point estimate (Σ Best).
 - **Variance drivers** — each spec's share of the total variance
   (they sum to 100%): where reducing uncertainty buys the most.
 
-![Total cost S-curve for the example BOM](docs/images/mc_scurve.png)
-![Cost-risk drivers for the example BOM](docs/images/mc_drivers.png)
+![Total cost S-curve for the FUVC mockup budget](docs/images/mc_scurve.png)
+![Cost-risk drivers for the FUVC mockup budget](docs/images/mc_drivers.png)
+
+The figures come from the complete worked example in
+[`examples/carruthers/`](examples/carruthers/) — a mockup budget for
+George Carruthers' Far Ultraviolet Camera/Spectrograph, the NRL
+instrument Apollo 16 operated on the lunar surface in 1972
+(illustrative numbers, real pipeline: BOM export, specs table, costs
+table with every uncertainty form, and configuration).
 
 The dashboard gains the P50/P70/±σ tiles, both charts
 (rendered offline — the page stays self-contained, about 0.9 MB larger),

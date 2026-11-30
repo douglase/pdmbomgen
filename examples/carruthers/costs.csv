@@ -1,0 +1,6 @@
+Spec,WAG,ROM,Quote,Note,Uncertainty,Hardware,Technology,Software,Intent to Publish Research Product Design,Existing Publication,Rationale,Vendor
+RFQ-OPTICS-001,,85000,,ROM from the optical shop after the f/1.0 trade study,+40%/-15%,EAR99,EAR99,,Yes,"Carruthers 1973, Appl. Opt.",instrument fully described in the open literature,NRL Optical Shop
+RFQ-DETECTOR-001,120000,,,WAG; the electrographic tube is the schedule and cost driver,+75%/-40%,EAR99,EAR99,,Yes,"Carruthers & Page 1972, Science",detector concept published before flight,NRL Electron Optics Branch
+RFQ-MECH-001,,,"$18,500",fixed-price machine-shop quote for mount and handle,10%,EAR99,,,Yes,,conventional machined aluminum; no controlled technology,Chesapeake Precision Machining
+RFQ-POWER-001,9000,,,catalog cells repackaged for the sortie timeline,+/-2000,EAR99,,,Yes,,commercial cells in a custom case,Eveready Industrial
+RFQ-THERMAL-001,4500,,,blanket sewn to pattern; gold facing is the cost,±30%,EAR99,,,Yes,,standard multilayer blanket practice,Goddard Blanket Shop

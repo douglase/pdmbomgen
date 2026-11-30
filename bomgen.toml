@@ -84,13 +84,13 @@ spec_url_template = "https://www.google.com/search?q={spec}"
 #                already ends in the vault name. Backslashes become "/".
 #   {file}     = the SolidWorks filename (NCC-FA001.SLDASM / NCC-FP005.SLDPRT).
 # Empty template (default) = no links. Example — a Found In of
-#   D:\Steward_Obs_PDM\STP\LAZ\ESC\Flight  (or E:\…, C:\…)
+#   D:\NRL_PDM\FUV\APOLLO16\Flight  (or E:\…, C:\…)
 # with the base below yields
-#   https://escpdm.as.arizona.edu/solidworkspdm/Steward_Obs_PDM/STP/LAZ/ESC/Flight
-# file_url_template = "https://escpdm.as.arizona.edu/solidworkspdm/Steward_Obs_PDM/{found_in}"
+#   https://pdm.example.edu/solidworkspdm/NRL_PDM/FUV/APOLLO16/Flight
+# file_url_template = "https://pdm.example.edu/solidworkspdm/NRL_PDM/{found_in}"
 # found_in_strip: optional override if the auto "<drive>:\<Vault>\" strip
 # isn't right for your layout — a literal prefix to remove instead, e.g.
-# "D:\\Steward_Obs_PDM\\STP" to also drop a fixed sub-folder.
+# "D:\\NRL_PDM\\FUV" to also drop a fixed sub-folder.
 file_url_template = ""
 found_in_strip = ""
 

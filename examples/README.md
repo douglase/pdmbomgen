@@ -1,6 +1,12 @@
 # Examples
 _Sanitized example data used by the demo site, the tests, and the documentation._
 
+- [`carruthers/`](carruthers/):
+  a complete, self-contained mockup budget — BOM export, specs table,
+  costs table with uncertainties, and configuration — themed on George
+  Carruthers' Apollo 16 Far Ultraviolet Camera/Spectrograph.
+  All numbers illustrative; see its [README](carruthers/README.md).
+  The documentation's Monte Carlo figures are built from it.
 - [`NCC-1701_pdmout.csv`](NCC-1701_pdmout.csv):
   a sanitized, Star Trek–themed copy of a real PDM Professional export.
   Structure, sparsity, and defects (including the Excel-mangled `2.10` item number)

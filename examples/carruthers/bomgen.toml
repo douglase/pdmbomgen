@@ -1,0 +1,38 @@
+# bomgen configuration — Far Ultraviolet Camera/Spectrograph mockup
+# A complete, self-contained demo budget (see README.md in this folder).
+# Every number is illustrative, not historical.
+
+[project]
+title_line   = "FUVC BOM MOCKUP"
+project_box  = "NAVAL RESEARCH LABORATORY"
+system_name  = "Far Ultraviolet Camera/Spectrograph (Apollo 16)"
+assembly_number      = "FUVC-AS001-00"
+assembly_name        = "Far Ultraviolet Camera/Spectrograph (FUVC-AS001.SLDASM)"
+assembly_description = "Lunar-surface ultraviolet camera and spectrograph"
+contact_name = "George Carruthers"
+contact_info = "Naval Research Laboratory"
+
+[columns]
+passthrough = ["Material", "Mass"]
+
+[budget]
+# The decoupled tables next to this file: specs.csv assigns parts to
+# procurement categories (the CAD export carries no specs column at all —
+# this mockup shows the table-driven path), costs.csv prices them with 1σ
+# uncertainties in every grammar form.
+specs_file = "specs.csv"
+costs_file = "costs.csv"
+# Monte Carlo cost risk (design D15): Best is the median; Uncertainty is
+# the 16th/84th-percentile band. Fixed seed, so rebuilds reproduce.
+mc = true
+
+[links]
+# Each dashboard category links a literature search for its spec reference;
+# a real project points this at its document-control system instead.
+spec_url_template = "https://ntrs.nasa.gov/search?q={spec}"
+# To link filenames into a PDM web viewer, set file_url_template, e.g.
+# file_url_template = "https://pdm.example.mil/solidworkspdm/NRL_PDM/{found_in}"
+file_url_template = ""
+
+[output]
+excel_font = "Aptos Narrow"

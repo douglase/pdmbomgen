@@ -72,7 +72,7 @@ DEFAULT_CONFIG = {
         # Empty -> filenames are not linked.
         "file_url_template": "",
         # Local prefix removed from Found In before substituting {found_in},
-        # e.g. "D:\\Steward_Obs_PDM" so the web URL base can supply the vault
+        # e.g. "D:\\NRL_PDM" so the web URL base can supply the vault
         # root. A leading drive letter is dropped automatically regardless.
         "found_in_strip": "",
         # URL template for linking a spec document on the budget dashboard;
