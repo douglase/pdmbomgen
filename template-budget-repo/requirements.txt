@@ -4,4 +4,6 @@
 # action needed here. See ../BOMGEN_DESIGN.md §8.1 for the trade-off
 # (an upstream breaking change also arrives immediately); pin to a tag
 # (@vX.Y.Z) instead if that risk matters more than staleness for you.
-pdmbomgen @ git+https://github.com/douglase/pdmbomgen.git@main
+# The [mc] extra adds the Monte Carlo cost-risk stack (numpy, altair,
+# vl-convert) used by the Uncertainty column — see BUDGET_GUIDE.md.
+pdmbomgen[mc] @ git+https://github.com/douglase/pdmbomgen.git@main

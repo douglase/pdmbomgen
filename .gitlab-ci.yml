@@ -25,7 +25,7 @@ pages:
     - apt-get update -qq && apt-get install -y --no-install-recommends git
       >/dev/null
   script:
-    - pip install ".[test]"
+    - pip install ".[test,mc]"
     - python -m pytest tests/ -q
     - bash scripts/build_pages.sh "$BOM_INPUT" "$BOM_CONFIG" public
     # Sphinx documentation (UASAL guide configuration: rtd theme, Edit on

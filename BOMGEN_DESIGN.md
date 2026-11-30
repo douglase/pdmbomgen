@@ -435,6 +435,28 @@ clones the vault repo for the export:
   `BOM_PREV_FILE` env overrides so a budget repo can stamp provenance and
   diff-highlighting from its vault *clone*'s history instead of its own.
 
+**Monte Carlo cost risk (D15/D16, optional `[mc]` extra).** The costs
+table's `Uncertainty` column (name via `[budget].uncertainty_column`)
+quotes 1σ uncertainties astronomy-style — Best is the **median**, and
+σ₋/σ₊ are the 16th/84th percentiles: `20%`, `+/-15000`, `+30%/-10%` (a
+`%` on either side of the asymmetric form makes both sides relative to
+Best). Marginals are **split-normal** (x = Best + σ₊z for z ≥ 0, else
+Best + σ₋z, z ~ N(0,1)), so the median is Best and the 1σ points are
+exact; negative draws clip at $0 (V19 past 1% clipped). Specs couple
+through a Gaussian copula with equicorrelation ρ
+(`[budget].mc_correlation`, default **0.3, deliberately non-zero**:
+ignoring correlation understates total risk — Book's 20% default,
+Smart's 63% "robust default", ICEAA 2014). Sampling order is normative
+for reproducibility (`default_rng(seed)`, then `c = standard_normal(n)`,
+then `e = standard_normal((n, k))`); the seed is fixed (default 0) so CI
+rebuilds bit-reproduce, and `tests/reference_uncertainty_mc.py` is the
+vendored golden oracle. Outputs: P50/**P70 (NASA budgeting confidence
+level)**/P84 tiles and both charts on the dashboard (offline vega-embed
+bundle inlined only when MC runs, ≈0.9 MB), a static **Monte Carlo**
+workbook sheet (the D11 formulas exception does not extend to it), and
+`mc_charts/{scurve,drivers}.{vl.json,svg,png}`. numpy missing → V20;
+charts missing → V21; neither ever fails the build.
+
 CI: `scripts/build_pages.sh` publishes both when `BUILD_DASHBOARD=1`
 (opt-in so spec-less repos don't get a permanent V10 warning).
 
@@ -538,6 +560,11 @@ Config lookup order: `--config PATH` → `./bomgen.toml` → built-in defaults.
 | V14 | specs table overrides a differing value from the export's specs column | warning (the committed table is authoritative) |
 | V15 | costs-table rows that are duplicates (first wins) or hold unparseable values | warning |
 | V16 | costs-table issues: configured file missing, specs with no cost entry (budget total incomplete), or cost rows naming no spec in this BOM yet | warning; orphan cost rows join the same dedicated box as V13's |
+| V17 | an Uncertainty cell is unusable (bad grammar, or an absolute σ under 1% of Best — probably a forgotten `%`) | warning naming the spec, the raw cell, the default used, and the "did you mean %?" hint |
+| V18 | costed specs with no uncertainty and no `[budget].default_uncertainty` | warning (treated as exact, σ = 0; the risk rollup understates) |
+| V19 | a spec's lower tail clips at $0 for more than 1% of draws (σ₋ > Best/2.326) | warning with the specs and their clipped % |
+| V20 | Monte Carlo requested but numpy missing, or ρ outside [0, 1) | warning with the fix; MC skipped, build continues |
+| V21 | MC ran but charts skipped (altair/vl-convert missing or rendering failed) | warning with the fix or the exception; tables complete |
 | R1 | duplicate dotted path repaired by re-appending zeros ("2.1"→"2.10") iff result equals next expected sibling — recovers Excel float-mangling of two-segment item numbers | warning (export direct from PDM to avoid entirely) |
 
 Errors abort before writing outputs. Warnings print to stderr **and render
@@ -678,3 +705,5 @@ See `template-repo/SETUP.md` for the bootstrap steps.
 | D12 | 2026-07-19 | Historical phase (§5.5): `--diff-against` green change-highlighting in **all** outputs (row identity by filename-within-parent, never Level path; report-columns-only comparison + `[diff].ignore_columns`; moves are not changes; removed parts summarized in banner). Hybrid baselines: current page vs previous commit, tag pages vs previous tag. `BUILD_HISTORY=1` rebuilds every git tag with the current generator into `v/<tag>/` (skip-on-fail), `--historical` yellow chrome, and a per-directory `versions.js` dropdown loaded as an optional sibling script so single-file copies stay fully functional. |
 | D13 | 2026-07-20 | Build-provenance block in every output: collapsible `<details>` in both page headers, a linked cell in both workbooks (BOM xlsx row 14, Budget sheet below TOTAL). Records source BOM path (hyperlinked to its blob URL at the build commit), source data rev, repo/branch/build-commit, config file, and toolchain versions (bomgen, Python, openpyxl). Git facts arrive via `--repo/--branch/--commit/--source-url/--source-path` computed by build_pages.sh from CI env vars (GitHub/GitLab) or the git remote — bomgen stays VCS-agnostic; toolchain versions are self-determined. The bomgen line appends the tool's own resolved git commit — read from pip's `direct_url.json` record of the `git+https` install — since `__version__` only moves at releases and can't distinguish two builds off main. |
 | D14 | 2026-10-20 | Decoupled spec/cost tables, spec-level costing (§5.4): spec assignment (`[budget].specs_file`, "File,Spec[,Note]" keyed by filename; wins over the export's specs column, V14) and the cost model (`[budget].costs_file`, "Spec,WAG,ROM,Quote[,Note]"; Best = Quote > ROM > WAG) live in committed CSVs joined at build time — the PDM export never carries specs, and the budget repo (template-budget-repo/, whose CI clones the vault repo and stamps provenance from that clone via BOM_SOURCE_REV/BOM_SOURCE_URL/BOM_PREV_FILE overrides) is the version-controlled **primary cost model**; a high-level Smartsheet, where kept, carries over per-spec Best totals only. Budget-sheet inputs prefill from the costs file; dashboard gains Budget (Best)/Specs costed tiles and a per-spec Cost (Best) column. Config-relative table paths keep historical tag rebuilds reading each tag's own tables. Owner decisions: spec-level (not per-part) costing; separate GitLab repo. |
+| D15 | 2026-11-30 | Monte Carlo cost risk (§5.4): per-spec 1σ uncertainties in the costs table (`Uncertainty`, astronomy convention — Best is the median, σ₋/σ₊ the 16th/84th percentiles), **split-normal** marginals (median and 1σ points exact; symmetric σ reduces to normal), negative draws clipped at $0 (V19 past 1%), **Gaussian copula with equicorrelation ρ = 0.3 by default** — not 0, because ignoring inter-element correlation understates total risk (Book's 20% default; Smart's 63% "robust default", ICEAA 2014). numpy is an optional extra (`pip install "pdmbomgen[mc]"`; core stays openpyxl-only; V20 degrades gracefully); rng follows SPEC 7 (`default_rng(seed)`, normative sampling order, fixed default seed 0) so CI builds bit-reproduce against the vendored oracle (`tests/reference_uncertainty_mc.py`). Reported both ways: astronomy (median +σ/−σ) and NASA (P50/P70/P80), P70 being NASA's budgeting confidence level. |
+| D16 | 2026-11-30 | All MC plotting uses **Altair + vl-convert** (never matplotlib or hand-built SVG): Altair is declarative and its Vega-Lite specs are diffable JSON (each chart also ships as `.vl.json`); charts are pure functions in `bomgen/mc_plots.py` that render natively in Jupyter; vl-convert renders SVG/PNG offline with no browser or network and supplies the inline vega-embed bundle, so the dashboard stays self-contained with no CDN. The price: about 0.9 MB added to the dashboard, paid only when `--mc` is on (without it the page is unchanged). No pandas — chart data is `alt.Data(values=[...])` records. |

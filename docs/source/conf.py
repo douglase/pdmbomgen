@@ -42,7 +42,10 @@ def _github_link(match):
     # published in _docs/, so point it at the file or folder on GitHub.
     target = match.group(2)
     path = target.split('#', 1)[0]
-    if not path or '://' in path or path.startswith('mailto:') or path in _DOCS:
+    if (not path or '://' in path or path.startswith('mailto:')
+            or path in _DOCS or path.startswith('docs/images/')):
+        # docs/images/ figures are mirrored into _docs/ below, so image
+        # embeds keep rendering locally instead of pointing at a blob page
         return match.group(0)
     kind = 'tree' if (_REPO / path).is_dir() else 'blob'
     return f'{match.group(1)}{_GITHUB}/{kind}/main/{target}{match.group(3)}'
@@ -56,6 +59,11 @@ for _name in _DOCS:
     _url = f'{_GITHUB}/blob/main/{_name}'
     (_dest / _name).write_text(f'---\ngithub_url: {_url}\n---\n\n' + _text,
                                encoding='utf-8')
+# repo-root docs embed figures as docs/images/... ; mirror them so the same
+# relative path resolves in this build and on GitHub
+_img_src = _REPO / 'docs' / 'images'
+if _img_src.is_dir():
+    shutil.copytree(_img_src, _dest / 'docs' / 'images')
 
 # -- General configuration ---------------------------------------------------
 

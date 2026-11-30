@@ -109,6 +109,10 @@ _Each feature is off until configured; each links its own guide._
 - **Budget by specification** — group parts into procurement categories and attach WAG/ROM/Quote estimates
   and export-control facts from two version-controlled CSV tables,
   then publish the rollup with `--budget --dashboard`.
+  An `Uncertainty` column (`20%`, `+30%/-10%` — 1σ around Best as the
+  median) adds a **Monte Carlo cost-risk rollup** with `--mc`: P50 and
+  P70 tiles, an S-curve, and variance-driver charts
+  (`pip install "pdmbomgen[mc]"`).
   Worked examples: [`BUDGET_GUIDE.md`](BUDGET_GUIDE.md); rollout plan: [`BUDGET_PLAN.md`](BUDGET_PLAN.md).
 - **Change highlighting and history** — `--diff-against PREV.csv` highlights changed and added rows green in every output;
   `BUILD_HISTORY=1` in CI rebuilds every git tag with yellow historical styling and a version dropdown.
@@ -140,6 +144,7 @@ under `/docs/` of the published site — see [`docs/`](docs/).
 bomgen INPUT.{csv|xml} [-c bomgen.toml] [--xlsx [OUT]] [--html [OUT]] [--both]
                        [--budget [OUT]] [--dashboard [OUT]]
                        [--specs-csv PATH] [--costs-csv PATH]
+                       [--mc] [--mc-samples N] [--mc-seed S] [--mc-correlation R]
                        [--xlsx-url URL] [--materials-cache PATH]
                        [--diff-against PREV] [--historical LABEL]
                        [--source-rev REV] [--repo NAME] [--branch NAME]

@@ -12,7 +12,12 @@ license = { file = "LICENSE" }
 dependencies = ["openpyxl"]
 
 [project.optional-dependencies]
-test = ["pytest"]
+# Monte Carlo cost-risk rollup + charts (D15/D16); the core stays
+# openpyxl-only. numpy>=1.26 for the Generator API; altair>=5.5 imports
+# and renders without pandas; vl-convert renders offline, no browser.
+mc = ["numpy>=1.26", "altair>=5.5", "vl-convert-python>=1.9"]
+# test includes the mc stack so CI exercises the MC and chart tests
+test = ["pytest", "numpy>=1.26", "altair>=5.5", "vl-convert-python>=1.9"]
 
 [project.scripts]
 bomgen = "bomgen:main"
