@@ -72,7 +72,7 @@ DEFAULT_CONFIG = {
         # Empty -> filenames are not linked.
         "file_url_template": "",
         # Local prefix removed from Found In before substituting {found_in},
-        # e.g. "D:\\Steward_Obs_PDM" so the web URL base can supply the vault
+        # e.g. "D:\\NRL_PDM" so the web URL base can supply the vault
         # root. A leading drive letter is dropped automatically regardless.
         "found_in_strip": "",
         # URL template for linking a spec document on the budget dashboard;
@@ -118,6 +118,32 @@ DEFAULT_CONFIG = {
         #   ROM, else WAG. Prefills the budget workbook and puts totals on
         #   the dashboard.
         "costs_file": "",
+        # Monte Carlo cost-risk rollup (D15; needs the optional [mc] extra:
+        # pip install "pdmbomgen[mc]"). Best is the MEDIAN; the costs file's
+        # uncertainty column holds 1-sigma (16th/84th-percentile)
+        # uncertainties: "20%", "+/-15000", "+30%/-10%" (a % on either side
+        # makes both relative to Best). Marginals are split-normal; specs
+        # are coupled by a Gaussian copula with equicorrelation
+        # mc_correlation — default 0.3, not 0, because ignoring correlation
+        # understates total risk (Book's 20% default; Smart's 63% "robust
+        # default", ICEAA 2014). mc_seed is fixed so CI builds reproduce.
+        "mc": False,
+        "mc_samples": 100_000,
+        "mc_seed": 0,
+        "mc_correlation": 0.3,
+        "uncertainty_column": "Uncertainty",
+        # default uncertainty for costed specs with a blank cell; "" means
+        # no default (blank = exact, warned once as V18). E.g. "20%".
+        "default_uncertainty": "",
+        # Spend timeline (D17): a costs-table Issue column links each row to
+        # its GitLab procurement issue, and a Due column (populated by
+        # scripts/sync_issue_dates.py from each issue's due date, or by
+        # hand) dates the spend. Dated rows feed the dashboard's cumulative
+        # cost-vs-time chart; dates parse as YYYY-MM-DD or M/D/YYYY (V22 on
+        # anything else). bomgen itself never polls GitLab — the sync script
+        # runs in CI before the build, keeping the generator network-free.
+        "issue_column": "Issue",
+        "due_column": "Due",
     },
 }
 
@@ -415,7 +441,7 @@ def _build_file_url(template: str, found_in: str, strip: str,
 
 
 def derive(root: BomNode, cfg: dict) -> None:
-    col, rules, proj = cfg["columns"], cfg["rules"], cfg["project"]
+    col, rules = cfg["columns"], cfg["rules"]
     pn_re = re.compile(rules["part_number_pattern"])
     links = cfg.get("links", {})
     url_tmpl = links.get("file_url_template", "")
@@ -666,8 +692,9 @@ UNASSIGNED = "(unassigned)"
 
 def _spec_key(s: str) -> str:
     """Normalized match key for filenames and spec names in the external
-    tables: whitespace-collapsed, case-insensitive (PDM filenames are)."""
-    return re.sub(r"\s+", " ", (s or "").strip()).casefold()
+    tables: whitespace-collapsed, case-insensitive (PDM filenames are).
+    The same normalization as material-name matching, by design."""
+    return material_cache_key(s)
 
 
 def _read_table(path: Path,
@@ -708,11 +735,14 @@ def read_spec_table(path: Path, warnings: list[str]) -> dict[str, dict]:
 
 
 def apply_spec_table(root: BomNode, table: dict[str, dict],
-                     warnings: list[str]) -> None:
+                     warnings: list[str]) -> list[dict]:
     """Assign specs from the external table onto the tree by filename. The
     table is the curated source, so where a node already carries a different
     spec from the export's specs column, the table wins (V14). Table rows
-    matching no BOM file are reported stale (V13), never silently dropped."""
+    matching no BOM file are reported (V13), never silently dropped — they
+    are either stale or ahead of CAD (a planned part not exported from PDM
+    yet). Returns those orphan entries ({"file", "specs"}) so the BOM page
+    can list them individually."""
     matched: set[str] = set()
     overrode: dict[str, int] = {}
     for n in preorder(root):
@@ -727,19 +757,34 @@ def apply_spec_table(root: BomNode, table: dict[str, dict],
         n.specs = list(entry["specs"])
         n.spec = n.specs[0]
     stale = sorted(set(table) - matched)
+    orphans = [table[k] for k in stale]
     if stale:
         examples = ", ".join(table[k]["file"] for k in stale[:3])
         warnings.append(
             f"V13: {len(stale)} specs-table "
             f"{'entry matches' if len(stale) == 1 else 'entries match'} "
-            f"no file in this BOM (e.g. {examples}) — stale row(s) in "
-            "the specs file, or the part left the assembly")
+            f"no file in this BOM (e.g. {examples}) — the part is not in "
+            "the PDM export yet, or the row is stale")
     if overrode:
         examples = ", ".join(sorted(overrode)[:3])
         warnings.append(
             f"V14: specs table overrides the export's specs column on "
             f"{len(overrode)} file(s) (e.g. {examples}) — the committed "
             "table is authoritative")
+    return orphans
+
+
+def _parse_due(s: str) -> str | None:
+    """Parse a Due cell into ISO YYYY-MM-DD. Accepts ISO dates (what the
+    issue-sync script and GitLab write) and the M/D/YYYY or M/D/YY forms US
+    Excel saves. Returns None for anything else (V22 in the rollup)."""
+    s = (s or "").strip()
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y"):
+        try:
+            return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return None
 
 
 def _parse_money(s: str) -> float | None:
@@ -886,6 +931,15 @@ def budget_rollup(root: BomNode, cfg: dict, warnings: list[str],
 
     specs_out = []
     uncosted: list[str] = []
+    bad_due: list[str] = []
+    # spend-timeline columns (D17), matched like every other header
+    bcfg_ = cfg.get("budget", {})
+    due_col = next((h for h in (cost_cols or [])
+                    if _spec_key(h) == _spec_key(
+                        bcfg_.get("due_column", "Due"))), None)
+    issue_col = next((h for h in (cost_cols or [])
+                      if _spec_key(h) == _spec_key(
+                          bcfg_.get("issue_column", "Issue"))), None)
     for name in sorted(k for k in groups if k != UNASSIGNED):
         g = groups[name]
         lines = list(g["lines"].values())
@@ -894,6 +948,13 @@ def budget_rollup(root: BomNode, cfg: dict, warnings: list[str],
         cost = costs.get(_spec_key(name)) if costs is not None else None
         if costs is not None and cost is None:
             uncosted.append(name)
+        if cost is not None:
+            raw_due = cost.get("extra", {}).get(due_col, "") if due_col else ""
+            cost["due"] = _parse_due(raw_due) if raw_due.strip() else None
+            if raw_due.strip() and cost["due"] is None:
+                bad_due.append(f"{name}: {raw_due.strip()!r}")
+            cost["issue"] = (cost.get("extra", {}).get(issue_col, "").strip()
+                             if issue_col else "")
         specs_out.append({"name": name, "url": g["url"], "lines": lines,
                           "totalQty": sum(l["qty"] for l in lines),
                           "cost": cost})
@@ -901,16 +962,47 @@ def budget_rollup(root: BomNode, cfg: dict, warnings: list[str],
         warnings.append(
             f"V16: {len(uncosted)} spec(s) have no entry in the costs file "
             f"(e.g. {', '.join(uncosted[:3])}) — budget total is incomplete")
+    if bad_due:
+        warnings.append(
+            f"V22: {len(bad_due)} due date(s) unreadable "
+            f"(e.g. {'; '.join(bad_due[:3])}) — use YYYY-MM-DD (what the "
+            "issue sync writes) or M/D/YYYY; those specs are undated on "
+            "the timeline")
+    # spend timeline (D17): cumulative Best over the dated specs, in due
+    # order; undated-but-costed Best is reported so it can't hide
+    dated = sorted((s for s in specs_out
+                    if s["cost"] and s["cost"].get("due")
+                    and s["cost"]["best"] is not None),
+                   key=lambda s: s["cost"]["due"])
+    timeline = None
+    if dated:
+        cum, points = 0.0, []
+        for s in dated:
+            cum += s["cost"]["best"]
+            points.append({"spec": s["name"], "due": s["cost"]["due"],
+                           "best": s["cost"]["best"], "cum": cum,
+                           "issue": s["cost"].get("issue", "")})
+        undated = [s for s in specs_out
+                   if s["cost"] and not s["cost"].get("due")
+                   and s["cost"]["best"] is not None]
+        timeline = {"points": points,
+                    "undatedBest": float(sum(s["cost"]["best"]
+                                             for s in undated)),
+                    "undatedSpecs": [s["name"] for s in undated]}
+    orphan_costs: list[dict] = []
     if costs is not None:
         group_keys = {_spec_key(s["name"]) for s in specs_out}
-        unknown = sorted(c["spec"] for k, c in costs.items()
-                         if k not in group_keys)
-        if unknown:
+        orphan_costs = sorted((c for k, c in costs.items()
+                               if k not in group_keys),
+                              key=lambda c: c["spec"])
+        if orphan_costs:
+            unknown = [c["spec"] for c in orphan_costs]
             warnings.append(
                 f"V16: {len(unknown)} costs-file "
                 f"{'entry matches' if len(unknown) == 1 else 'entries match'} "
                 f"no spec in this BOM (e.g. {', '.join(unknown[:3])}) — "
-                "stale row(s), or the spec has no assigned parts")
+                "no parts carry that spec in the PDM export yet, or the "
+                "row is stale")
     ug = groups.get(UNASSIGNED, {"lines": {}})
     ulines = list(ug["lines"].values())
     costed = [s for s in specs_out if s["cost"] and s["cost"]["best"] is not None]
@@ -921,6 +1013,8 @@ def budget_rollup(root: BomNode, cfg: dict, warnings: list[str],
                         "cost": None},
         "costed": costs is not None,
         "costCols": list(cost_cols or []),
+        "orphanCosts": orphan_costs,
+        "timeline": timeline,
         "counts": {
             "specs": len(specs_out),
             "lines": sum(len(s["lines"]) for s in specs_out),
@@ -936,14 +1030,192 @@ def budget_rollup(root: BomNode, cfg: dict, warnings: list[str],
     }
 
 
+def _render_timeline_chart(timeline: dict, warnings: list[str],
+                           charts_dir: Path, bundle: str) -> str:
+    """Render the cumulative cost-vs-time chart (D17) into mc_charts/ and
+    embed its Vega-Lite spec in the rollup. Returns the inline vega-embed
+    bundle (reusing one the Monte Carlo already produced). Missing chart
+    dependencies degrade to V21, never a crash."""
+    try:
+        import altair as alt
+        import vl_convert as vlc
+        from bomgen import mc_plots
+        spec = mc_plots.timeline_chart(timeline).to_dict()
+        charts_dir.mkdir(parents=True, exist_ok=True)
+        (charts_dir / "timeline.vl.json").write_text(
+            json.dumps(spec, indent=1), encoding="utf-8")
+        (charts_dir / "timeline.svg").write_text(
+            vlc.vegalite_to_svg(spec), encoding="utf-8")
+        (charts_dir / "timeline.png").write_bytes(
+            vlc.vegalite_to_png(spec, scale=2))
+        timeline["chart"] = spec
+        if not bundle:
+            ver = ".".join(alt.SCHEMA_VERSION.lstrip("v").split(".")[:2])
+            bundle = vlc.javascript_bundle(vl_version=ver)
+    except ImportError:
+        if not any(w.startswith("V21") for w in warnings):
+            warnings.append(
+                "V21: spend-timeline chart skipped (altair or vl-convert "
+                'not installed) — pip install "pdmbomgen[mc]"; the due '
+                "dates still appear in the budget workbook")
+    except Exception as err:
+        warnings.append(
+            f"V21: spend-timeline chart rendering failed ({err}) — the "
+            "due dates still appear in the budget workbook")
+    return bundle
+
+
 DIFF_GREEN = "E2EFDA"  # light green fill for rows changed/added vs previous
+
+
+def _run_mc(rollup: dict, bcfg: dict, warnings: list[str],
+            charts_dir: Path | None) -> tuple[dict | None, str]:
+    """Monte Carlo cost-risk rollup (D15/D16): parse per-spec uncertainties,
+    simulate, attach stats to the rollup, render charts. Never raises for a
+    missing optional dependency — V20 (no numpy / bad rho) or V21 (no
+    charts) and the build continues. Returns (mc block | None, the inline
+    vega-embed JS bundle for the dashboard, "" when charts are off)."""
+    from bomgen import mc as mc_mod
+
+    rho = float(bcfg.get("mc_correlation", 0.3))
+    n = int(bcfg.get("mc_samples", 100_000))
+    seed = int(bcfg.get("mc_seed", 0))
+    if not 0 <= rho < 1:
+        warnings.append(
+            f"V20: mc_correlation={rho} is outside [0, 1) — set "
+            "[budget].mc_correlation (or --mc-correlation) to a value in "
+            "[0, 1); Monte Carlo skipped")
+        return None, ""
+    try:
+        np = mc_mod._import_numpy()
+    except ImportError:
+        warnings.append(
+            "V20: Monte Carlo requested but numpy is not installed — "
+            'pip install "pdmbomgen[mc]"; Monte Carlo skipped')
+        return None, ""
+
+    # uncertainty column: configured name, matched like every other header
+    ucol_cfg = bcfg.get("uncertainty_column", "Uncertainty")
+    ucol = next((h for h in rollup.get("costCols", [])
+                 if _spec_key(h) == _spec_key(ucol_cfg)), None)
+    default_u = (bcfg.get("default_uncertainty") or "").strip()
+
+    items, raws = [], []
+    exact: list[str] = []
+    bad: list[str] = []
+    for s in rollup["specs"]:
+        cost = s.get("cost")
+        if not cost or cost.get("best") is None:
+            continue  # uncosted specs are V16's business, not MC's
+        best = float(cost["best"])
+        raw = (cost.get("extra", {}).get(ucol, "") if ucol else "").strip()
+        label = raw
+        cell = raw or default_u
+        if not cell:
+            sm = sp = 0.0
+            exact.append(s["name"])
+            label = "(exact)"
+        else:
+            try:
+                sm, sp = mc_mod.parse_uncertainty(cell, best)
+            except mc_mod.UncertaintyError as err:
+                hint = f" — {err.hint}" if err.hint else ""
+                fb = default_u if raw and default_u else ""
+                bad.append(f"{s['name']}: {raw or cell!r}{hint}")
+                if fb and fb != cell:
+                    try:
+                        sm, sp = mc_mod.parse_uncertainty(fb, best)
+                        label = f"{raw} -> default {fb}"
+                    except mc_mod.UncertaintyError:
+                        sm = sp = 0.0
+                        label = f"{raw} -> (exact)"
+                else:
+                    sm = sp = 0.0
+                    label = f"{raw or cell} -> (exact)"
+                    exact.append(s["name"])
+        items.append({"spec": s["name"], "best": best,
+                      "sigma_minus": sm, "sigma_plus": sp})
+        raws.append(label)
+    if bad:
+        warnings.append(
+            f"V17: {len(bad)} uncertainty cell(s) unusable "
+            f"(e.g. {'; '.join(bad[:3])}) — "
+            + (f"default '{default_u}' used where possible"
+               if default_u else "treated as exact (no default set)"))
+    if exact and not default_u:
+        warnings.append(
+            f"V18: {len(exact)} costed spec(s) have no uncertainty and no "
+            f"[budget].default_uncertainty (e.g. {', '.join(exact[:3])}) — "
+            "treated as exact (sigma = 0); the risk rollup understates")
+    if not items:
+        return None, ""
+
+    res = mc_mod.simulate(items, n=n, rho=rho, rng=seed)
+    res.pop("total_samples", None)
+    for s, raw in zip(res["specs"], raws):
+        s["uncertainty"] = raw
+    over = [s for s in res["specs"] if s["clipped"] > 0.01]
+    if over:
+        names = ", ".join(f"{s['spec']} ({s['clipped']:.1%})"
+                          for s in over[:3])
+        warnings.append(
+            f"V19: the lower tail is clipped at $0 for more than 1% of "
+            f"draws on {len(over)} spec(s) ({names}) — sigma_minus is "
+            "large relative to Best; check those uncertainties")
+
+    mc_block = {
+        "settings": {"n": n, "seed": seed, "rho": rho,
+                     "numpy": np.__version__,
+                     "distribution": "split-normal"},
+        "pointEstimate": float(sum(it["best"] for it in items)),
+        "total": res["total"],
+        "specs": res["specs"],
+        # cost rows naming no BOM spec stay out of the simulation (V16);
+        # their Best sum is reported so nothing silently disappears
+        "excludedBest": float(sum(c.get("best") or 0
+                                  for c in rollup.get("orphanCosts", []))),
+        "exactSpecs": len(exact),
+    }
+
+    bundle = ""
+    try:
+        import altair as alt
+        import vl_convert as vlc
+        from bomgen import mc_plots
+        charts = {"scurve": mc_plots.scurve_chart(mc_block).to_dict(),
+                  "drivers": mc_plots.drivers_chart(mc_block).to_dict()}
+        if charts_dir is not None:
+            charts_dir.mkdir(parents=True, exist_ok=True)
+            for name, spec in charts.items():
+                (charts_dir / f"{name}.vl.json").write_text(
+                    json.dumps(spec, indent=1), encoding="utf-8")
+                (charts_dir / f"{name}.svg").write_text(
+                    vlc.vegalite_to_svg(spec), encoding="utf-8")
+                (charts_dir / f"{name}.png").write_bytes(
+                    vlc.vegalite_to_png(spec, scale=2))
+        mc_block["charts"] = charts
+        # "v6.4.1" -> "6.4": the offline vega/vega-lite/vega-embed bundle
+        # matching the schema altair writes
+        ver = ".".join(alt.SCHEMA_VERSION.lstrip("v").split(".")[:2])
+        bundle = vlc.javascript_bundle(vl_version=ver)
+    except ImportError:
+        warnings.append(
+            "V21: Monte Carlo ran but charts were skipped (altair or "
+            'vl-convert not installed) — pip install "pdmbomgen[mc]"; '
+            "tables are complete")
+    except Exception as err:  # rendering failed: keep the tables
+        warnings.append(
+            f"V21: Monte Carlo ran but chart rendering failed ({err}) — "
+            "tables are complete")
+    return mc_block, bundle
 HIST_YELLOW = "FFF3C4"
 
 
 def write_budget_xlsx(rollup: dict, cfg: dict, src_name: str, out: Path,
                       warnings: list[str] | None = None,
                       source_rev: str = "", historical: str = "",
-                      provenance: dict | None = None) -> None:
+                      provenance: dict | None = None,
+                      mc: dict | None = None) -> None:
     """Budget workbook, the spec-level primary cost model (D14): sheet
     "Budget" has one row per spec with shaded WAG / ROM / Quote input cells —
     prefilled from the committed costs file when one is configured — plus
@@ -1067,7 +1339,11 @@ def write_budget_xlsx(rollup: dict, cfg: dict, src_name: str, out: Path,
         for off, h in enumerate(xcols):
             val = cost.get("extra", {}).get(h, "") if cost else ""
             if val:
-                bs.cell(row=r, column=9 + off, value=val)
+                c = bs.cell(row=r, column=9 + off, value=val)
+                if val.startswith(("http://", "https://")):
+                    c.hyperlink = val  # e.g. the GitLab issue link (D17)
+                    c.font = Font(name=fontname, size=10, color="0563C1",
+                                  underline="single")
         for j in range(2, 9 + len(xcols)):
             bs.cell(row=r, column=j).font = F(11)
         url = g.get("url", "")
@@ -1101,6 +1377,71 @@ def write_budget_xlsx(rollup: dict, cfg: dict, src_name: str, out: Path,
     for j, w in enumerate(widths, 1):
         bs.column_dimensions[get_column_letter(j)].width = w
     bs.freeze_panes = f"A{hrow + 1}"
+
+    # ---------------- Monte Carlo sheet (D15) — static values only: the
+    # D11 formulas exception covers the Budget sheet, not this one
+    if mc:
+        ms = wb.create_sheet("Monte Carlo")
+        s = mc["settings"]
+        ms.cell(row=1, column=1, value="Monte Carlo cost risk").font = \
+            F(16, True)
+        ms.cell(row=2, column=1,
+                value="Best = median; Uncertainty = 1σ (16th/84th "
+                      "percentiles); marginals split-normal, Gaussian "
+                      "copula").font = F(9)
+        ms.cell(row=3, column=1,
+                value=f"n = {s['n']:,} · seed = {s['seed']} · "
+                      f"ρ = {s['rho']} · numpy {s['numpy']} · from "
+                      f"{src_name} · generated "
+                      f"{datetime.now().strftime('%Y-%m-%d %H:%M')}"
+                ).font = F(9)
+        m_headers = ["Spec", "Best", "Uncertainty", "σ−", "σ+", "P50",
+                     "P70", "P84", "Variance share", "Clipped %"]
+        hr = 5
+        for j, h in enumerate(m_headers, 1):
+            c = ms.cell(row=hr, column=j, value=h)
+            c.font, c.border = F(11, True), head_border
+        r = hr + 1
+        money_cols, pct_cols = (2, 4, 5, 6, 7, 8), (9, 10)
+        for sp in mc["specs"]:
+            vals = [sp["spec"], sp["best"], sp["uncertainty"],
+                    sp["sigmaMinus"], sp["sigmaPlus"], sp["p50"],
+                    sp["p70"], sp["p84"], sp["share"], sp["clipped"]]
+            for j, v in enumerate(vals, 1):
+                c = ms.cell(row=r, column=j, value=v)
+                c.font = F(11)
+                if j in money_cols:
+                    c.number_format = money
+                elif j in pct_cols:
+                    c.number_format = "0.0%"
+            r += 1
+        t = mc["total"]
+        tvals = ["TOTAL", mc["pointEstimate"], "", t["p50"] - t["p16"],
+                 t["p84"] - t["p50"], t["p50"], t["p70"], t["p84"], 1.0, ""]
+        for j, v in enumerate(tvals, 1):
+            c = ms.cell(row=r, column=j, value=v if v != "" else None)
+            c.font = F(12, True)
+            if j in money_cols:
+                c.number_format = money
+            elif j == 9:
+                c.number_format = "0.0%"
+        if mc.get("excludedBest"):
+            r += 1
+            ms.cell(row=r, column=1,
+                    value=f"Cost-only, not simulated (no BOM spec): "
+                          f"${mc['excludedBest']:,.0f}").font = F(9)
+        r += 2
+        for j, h in enumerate(("Percentile", "Cost"), 1):
+            c = ms.cell(row=r, column=j, value=h)
+            c.font, c.border = F(11, True), head_border
+        for row_ in mc["total"]["scurve"]:
+            r += 1
+            ms.cell(row=r, column=1, value=row_["p"]).font = F(11)
+            c = ms.cell(row=r, column=2, value=row_["cost"])
+            c.font, c.number_format = F(11), money
+        for j, w in enumerate([26, 13, 18, 12, 12, 13, 13, 13, 14, 10], 1):
+            ms.column_dimensions[get_column_letter(j)].width = w
+        ms.freeze_panes = f"A{hr + 1}"
 
     wb.save(out)
 
@@ -1282,7 +1623,7 @@ def write_excel(root: BomNode, cfg: dict, out: Path,
     for j, w in enumerate([9, 26, 62, 55, 8, 15, 12]
                           + [14] * len(passthrough) + [14] * len(mat_props)):
         ws.column_dimensions[L(n_mark + j)].width = w
-    ws.freeze_panes = f"B18"
+    ws.freeze_panes = "B18"
     ws.auto_filter.ref = f"{L(n_mark)}17:{L(total_cols - 1)}{r - 1}"
 
     wb.save(out)
@@ -1295,7 +1636,8 @@ def write_html(root: BomNode, cfg: dict, src_name: str, out: Path,
                source_rev: str = "", historical: str = "",
                current_href: str = "../../index.html",
                dashboard_href: str = "",
-               provenance: dict | None = None) -> None:
+               provenance: dict | None = None,
+               orphans: dict | None = None) -> None:
     """xlsx_href: URL/relative path to the sibling .xlsx (empty -> the
     download button is removed client-side). When publishing to GitHub or
     GitLab Pages the .xlsx is deployed next to the HTML, so a bare filename
@@ -1347,7 +1689,8 @@ def write_html(root: BomNode, cfg: dict, src_name: str, out: Path,
             .replace("__DASHBOARD_HREF__", html.escape(dashboard_href, quote=True))
             .replace("__HISTORICAL__", _historical_html(historical, current_href))
             .replace("__PROVENANCE__", _provenance_html(cfg, provenance))
-            .replace("__WARNBOX__", _warnbox_html(warnings)))
+            .replace("__WARNBOX__", _warnbox_html(warnings))
+            .replace("__ORPHANS__", _orphans_html(orphans)))
     out.write_text(page, encoding="utf-8")
 
 
@@ -1440,6 +1783,145 @@ def _warnbox_html(warnings: list[str]) -> str:
             f"— verify before use:</strong><ul>{items}</ul></div>")
 
 
+def _orphans_html(orphans: dict | None) -> str:
+    """Dedicated box listing every specs-table and costs-table row that
+    matches no element of the PDM export — planned-ahead-of-CAD rows, or
+    stale ones. Unlike the V13/V16 banner lines (counts with three
+    examples, truncated past BANNER_MAX), this names each row, so the BOM
+    page shows exactly what the budget expects that PDM does not yet have.
+    orphans = {"specs": [{"file","specs"}...], "costs": [cost records...]}.
+    Empty/None -> no box."""
+    if not orphans or not (orphans.get("specs") or orphans.get("costs")):
+        return ""
+    rows = []
+    for e in orphans.get("specs", []):
+        rows.append(f"<li><code>{html.escape(e['file'])}</code> &rarr; "
+                    f"{html.escape('; '.join(e['specs']))} "
+                    "<span>(spec assignment)</span></li>")
+    for c in orphans.get("costs", []):
+        best = (f" — Best ${c['best']:,.0f}" if c.get("best") is not None
+                else "")
+        note = f" — {html.escape(c['note'])}" if c.get("note") else ""
+        rows.append(f"<li><code>{html.escape(c['spec'])}</code>"
+                    f"{html.escape(best)}{note} "
+                    "<span>(costed spec)</span></li>")
+    n = len(rows)
+    return ('<div id="orphanbox"><strong>&#9888; Listed in the budget '
+            f'tables but not in this BOM ({n} '
+            f'row{"" if n == 1 else "s"}):</strong> '
+            'parts planned ahead of the PDM export, or stale table rows '
+            '— each resolves when the element appears in the export, or '
+            'by pruning the row.'
+            f'<ul>{"".join(rows)}</ul></div>')
+
+
+_MC_JS = r"""
+const MC = DATA.mc;
+if (MC) {
+  const t = MC.total, s = MC.settings;
+  const sig = `${fmt$(t.p50)} +${fmt$(t.p84 - t.p50)}/−${fmt$(t.p50 - t.p16)}`;
+  const tiles = document.getElementById("tiles");
+  const mk = (v, l, wide) => {
+    const d = document.createElement("div");
+    d.className = "tile mctile" + (wide ? " mcwide" : "");
+    d.innerHTML = `<div class="v">${v}</div><div class="l">${l}</div>`;
+    return d;
+  };
+  tiles.prepend(mk(sig, "Median +σ/−σ", true));
+  tiles.prepend(mk(fmt$(t.p70), "P70 (NASA budget level)"));
+  tiles.prepend(mk(fmt$(t.p50), "P50"));
+
+  const charts = MC.charts && window.vegaEmbed;
+  let h = `<div id="mcsec"><div class="mchead">Monte Carlo cost risk
+    <span class="muted">n=${s.n.toLocaleString()} · seed=${s.seed} · ρ=${s.rho}
+    · split-normal · numpy ${s.numpy}</span></div>
+    <div class="muted mcnote">Best = median; Uncertainty = 1σ (16th/84th percentiles).</div>`;
+  if (charts) h += `<div class="mccharts"><div id="mc-scurve"></div><div id="mc-drivers"></div></div>`;
+  const pc = v => (v * 100).toFixed(1) + "%";
+  h += `<table id="mctab"><thead><tr><th>Spec</th><th>Best</th><th>σ−</th>
+    <th>σ+</th><th>P50</th><th>P70</th><th>P84</th><th>Var share</th>
+    <th>Clipped</th></tr></thead><tbody>`;
+  for (const r of MC.specs)
+    h += `<tr><td>${esc(r.spec)}</td><td class="num">${fmt$(r.best)}</td>
+      <td class="num">${fmt$(r.sigmaMinus)}</td><td class="num">${fmt$(r.sigmaPlus)}</td>
+      <td class="num">${fmt$(r.p50)}</td><td class="num">${fmt$(r.p70)}</td>
+      <td class="num">${fmt$(r.p84)}</td><td class="num">${pc(r.share)}</td>
+      <td class="num">${pc(r.clipped)}</td></tr>`;
+  h += `<tr class="mctotal"><td>TOTAL</td><td class="num">${fmt$(MC.pointEstimate)}</td>
+    <td class="num">${fmt$(t.p50 - t.p16)}</td><td class="num">${fmt$(t.p84 - t.p50)}</td>
+    <td class="num">${fmt$(t.p50)}</td><td class="num">${fmt$(t.p70)}</td>
+    <td class="num">${fmt$(t.p84)}</td><td class="num">100%</td><td></td></tr>`;
+  h += `</tbody></table>`;
+  const notes = [];
+  if (MC.exactSpecs) notes.push(`${MC.exactSpecs} spec(s) treated as exact (no uncertainty)`);
+  if (MC.excludedBest) notes.push(`cost-only, not simulated: ${fmt$(MC.excludedBest)}`);
+  if (notes.length) h += `<div class="muted mcnote">${notes.join(" · ")}</div>`;
+  h += `</div>`;
+  document.querySelector("footer").insertAdjacentHTML("beforebegin", h);
+  if (charts) {
+    vegaEmbed("#mc-scurve", MC.charts.scurve, {actions: false});
+    vegaEmbed("#mc-drivers", MC.charts.drivers, {actions: false});
+  }
+}
+const TL = DATA.timeline;
+if (TL) {
+  let h = `<div id="tlsec"><div class="mchead">Spend timeline</div>
+    <div class="muted mcnote">Cumulative Best in GitLab-issue due-date order.</div>`;
+  if (TL.chart && window.vegaEmbed) h += `<div id="tl-chart"></div>`;
+  h += `<table id="tltab"><thead><tr><th>Due</th><th>Spec</th><th>Best</th>
+    <th>Cumulative</th><th>Issue</th></tr></thead><tbody>`;
+  for (const p of TL.points) {
+    const iss = p.issue
+      ? `<a href="${esc(p.issue)}" target="_blank" rel="noopener">${esc(p.issue.split("/").pop())}</a>` : "";
+    h += `<tr><td>${esc(p.due)}</td><td>${esc(p.spec)}</td>
+      <td class="num">${fmt$(p.best)}</td><td class="num">${fmt$(p.cum)}</td>
+      <td>${iss}</td></tr>`;
+  }
+  h += `</tbody></table>`;
+  if (TL.undatedBest)
+    h += `<div class="muted mcnote">undated but costed: ${fmt$(TL.undatedBest)}
+      (${TL.undatedSpecs.map(esc).join(", ")}) — link their GitLab issues or fill Due</div>`;
+  h += `</div>`;
+  document.querySelector("footer").insertAdjacentHTML("beforebegin", h);
+  if (TL.chart && window.vegaEmbed)
+    vegaEmbed("#tl-chart", TL.chart, {actions: false});
+}
+"""
+
+_MC_CSS = """
+#mcsec,#tlsec{margin:14px 22px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:8px}
+#mcsec .mchead,#tlsec .mchead{font-weight:600;font-size:15px;margin-bottom:2px}
+#mcsec .mcnote,#tlsec .mcnote{margin:2px 0 8px}
+#mcsec .mccharts{display:flex;flex-wrap:wrap;gap:18px;margin:10px 0}
+#mctab,#tltab{font-size:12.5px;margin-top:6px}
+#mctab tr.mctotal td{font-weight:600;border-top:2px solid var(--line)}
+#tiles .tile.mcwide .v{font-size:15px;line-height:2}
+#tiles .tile.mctile .l{text-transform:none}
+"""
+
+
+def _mc_section_html(rollup: dict, bundle: str) -> str:
+    """The dashboard's chart chunk, injected only when the Monte Carlo ran
+    or the spend timeline exists (so a plain dashboard is unchanged, byte
+    for byte, apart from timestamps). Holds the styles, the offline
+    vega/vega-lite/vega-embed bundle (D16 — about 0.9 MB, the price of a
+    self-contained page with no CDN), and the script that prepends the
+    P50/P70/±sigma tiles, renders the charts, and always writes the
+    accessible tables."""
+    mc = rollup.get("mc")
+    tl = rollup.get("timeline")
+    if not mc and not tl:
+        return ""
+    parts = [f"<style>{_MC_CSS}</style>"]
+    if bundle and ((mc or {}).get("charts") or (tl or {}).get("chart")):
+        # a literal "</script" inside the bundle would end the tag early
+        parts.append("<script>"
+                     + bundle.replace("</script", "<\\/script")
+                     + "</script>")
+    parts.append(f"<script>{_MC_JS}</script>")
+    return "".join(parts)
+
+
 def _source_link_html(src_name: str, source_url: str) -> str:
     """Return ``<code>src_name</code>`` or a hyperlinked variant.
 
@@ -1456,7 +1938,9 @@ def write_dashboard(rollup: dict, cfg: dict, src_name: str, out: Path,
                     bom_href: str = "", source_rev: str = "",
                     historical: str = "",
                     current_href: str = "../../dashboard.html",
-                    provenance: dict | None = None) -> None:
+                    provenance: dict | None = None,
+                    orphans: dict | None = None,
+                    mc_bundle: str = "") -> None:
     """Spec/RFQ budget dashboard: one self-contained page (same packaging as
     the BOM report) rolling the BOM up by spec document — stat tiles, a
     collapsible group per spec with its line items, filtering, and a download
@@ -1481,7 +1965,10 @@ def write_dashboard(rollup: dict, cfg: dict, src_name: str, out: Path,
             .replace("__BOM_HREF__", html.escape(bom_href, quote=True))
             .replace("__HISTORICAL__", _historical_html(historical, current_href))
             .replace("__PROVENANCE__", _provenance_html(cfg, provenance))
-            .replace("__WARNBOX__", _warnbox_html(warnings)))
+            .replace("__WARNBOX__", _warnbox_html(warnings))
+            .replace("__ORPHANS__", _orphans_html(orphans))
+            .replace("__MC__\n",
+                     _mc_section_html(rollup, mc_bundle)))
     out.write_text(page, encoding="utf-8")
 
 
@@ -1519,6 +2006,19 @@ def main(argv=None) -> int:
                     help="spec-level cost table ('Spec,WAG,ROM,Quote[,Note]') "
                          "prefilling the budget workbook and dashboard; "
                          "overrides [budget].costs_file")
+    ap.add_argument("--mc", action="store_true",
+                    help="Monte Carlo cost-risk rollup from the costs "
+                         "table's Uncertainty column (needs --budget or "
+                         "--dashboard and the [mc] extra); config "
+                         "equivalent: [budget].mc = true")
+    ap.add_argument("--mc-samples", type=int, default=None, metavar="N",
+                    help="override [budget].mc_samples (default 100000)")
+    ap.add_argument("--mc-seed", type=int, default=None, metavar="S",
+                    help="override [budget].mc_seed (default 0, fixed for "
+                         "reproducible CI builds)")
+    ap.add_argument("--mc-correlation", type=float, default=None, metavar="R",
+                    help="override [budget].mc_correlation (equicorrelation "
+                         "rho in [0,1), default 0.3)")
     ap.add_argument("--dashboard", type=Path, nargs="?", const=True, default=None,
                     help="write the spec/RFQ budget dashboard page (rollup of "
                          "parts grouped by spec document)")
@@ -1551,6 +2051,8 @@ def main(argv=None) -> int:
     ap.add_argument("-o", "--outdir", type=Path, default=Path("."))
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args(argv)
+    if a.mc and not (a.budget or a.dashboard):
+        ap.error("--mc requires --budget or --dashboard")
 
     cfg = load_config(a.config)
     warnings: list[str] = []
@@ -1574,24 +2076,29 @@ def main(argv=None) -> int:
     costs = None
     cost_cols: list[str] = []
     external_specs = False
-    if a.budget or a.dashboard:
-        # config-given table paths resolve relative to the config file, so a
-        # historical tag rebuild (-c <extracted tree>/bomgen.toml) reads the
-        # tag's own tables, not today's; CLI flags resolve from cwd as typed
-        base = (Path(cfg["_config_path"]).parent if cfg.get("_config_path")
-                else Path("."))
-        specs_path = a.specs_csv or ((base / bcfg["specs_file"])
-                                     if bcfg.get("specs_file") else None)
+    orphans: dict = {"specs": [], "costs": []}
+    # config-given table paths resolve relative to the config file, so a
+    # historical tag rebuild (-c <extracted tree>/bomgen.toml) reads the
+    # tag's own tables, not today's; CLI flags resolve from cwd as typed
+    base = (Path(cfg["_config_path"]).parent if cfg.get("_config_path")
+            else Path("."))
+    specs_path = a.specs_csv or ((base / bcfg["specs_file"])
+                                 if bcfg.get("specs_file") else None)
+    costs_path = a.costs_csv or ((base / bcfg["costs_file"])
+                                 if bcfg.get("costs_file") else None)
+    # the tables are checked whenever they are configured — not only on
+    # budget builds — so a plain BOM page still warns about specs/costs
+    # that match no PDM element (rows planned ahead of CAD, or stale)
+    tables_configured = specs_path is not None or costs_path is not None
+    if a.budget or a.dashboard or tables_configured:
         if specs_path is not None:
             if specs_path.is_file():
-                apply_spec_table(root, read_spec_table(specs_path, warnings),
-                                 warnings)
+                orphans["specs"] = apply_spec_table(
+                    root, read_spec_table(specs_path, warnings), warnings)
                 external_specs = True
             else:
                 warnings.append(f"V13: specs file not found: {specs_path} — "
                                 "table-based spec assignment skipped")
-        costs_path = a.costs_csv or ((base / bcfg["costs_file"])
-                                     if bcfg.get("costs_file") else None)
         if costs_path is not None:
             if costs_path.is_file():
                 costs, cost_cols = read_cost_table(costs_path, warnings)
@@ -1601,8 +2108,9 @@ def main(argv=None) -> int:
     rollup = (budget_rollup(root, cfg, warnings, header, costs=costs,
                             cost_cols=cost_cols,
                             external_specs=external_specs)
-              if (a.budget or a.dashboard) else None)
+              if (a.budget or a.dashboard or tables_configured) else None)
     if rollup is not None:
+        orphans["costs"] = rollup.get("orphanCosts", [])
         rollup["diffed"] = a.diff_against is not None
 
     if not a.quiet:
@@ -1659,6 +2167,49 @@ def main(argv=None) -> int:
         dash_out = (a.dashboard if isinstance(a.dashboard, Path)
                     else a.outdir / f"{stem}_Dashboard.html")
 
+    # Monte Carlo cost-risk rollup (D15): flag or [budget].mc = true; runs
+    # only when a costed rollup exists and a budget output is requested.
+    # V17-V21 cover every degraded path; a missing numpy never crashes.
+    mc_block: dict | None = None
+    mc_bundle = ""
+    if a.mc_samples is not None:
+        bcfg["mc_samples"] = a.mc_samples
+    if a.mc_seed is not None:
+        bcfg["mc_seed"] = a.mc_seed
+    if a.mc_correlation is not None:
+        bcfg["mc_correlation"] = a.mc_correlation
+    mc_on = a.mc or bool(bcfg.get("mc"))
+    charts_dir: Path | None = None
+    if a.budget or a.dashboard:
+        if dash_out is not None:
+            charts_dir = dash_out.parent / "mc_charts"
+        elif isinstance(a.budget, Path):
+            charts_dir = a.budget.parent / "mc_charts"
+        else:
+            charts_dir = a.outdir / "mc_charts"
+    w0 = len(warnings)
+    if (mc_on and rollup is not None and rollup.get("costed")
+            and (a.budget or a.dashboard)):
+        mc_block, mc_bundle = _run_mc(rollup, bcfg, warnings, charts_dir)
+        if mc_block is not None:
+            rollup["mc"] = mc_block
+            if not a.quiet:
+                t = mc_block["total"]
+                s = mc_block["settings"]
+                print(f"info: mc: n={s['n']:,} seed={s['seed']} "
+                      f"rho={s['rho']} -> P50 ${t['p50']:,.0f} · "
+                      f"P70 ${t['p70']:,.0f} · P84 ${t['p84']:,.0f}",
+                      file=sys.stderr)
+    # spend timeline chart (D17): independent of the Monte Carlo — any
+    # rollup with dated costs gets the cumulative cost-vs-time chart
+    if (rollup is not None and rollup.get("timeline")
+            and charts_dir is not None):
+        mc_bundle = _render_timeline_chart(rollup["timeline"], warnings,
+                                           charts_dir, mc_bundle)
+    if not a.quiet:  # V17-V22 arrive after the main warning pass
+        for w in warnings[w0:]:
+            print(f"warning: {w}", file=sys.stderr)
+
     def _sibling(target: Path | None, of: Path) -> str:
         return (target.name if target is not None
                 and target.resolve().parent == of.resolve().parent else "")
@@ -1678,7 +2229,8 @@ def main(argv=None) -> int:
             href = _sibling(xlsx_out, p)
         write_html(root, cfg, a.input.name, p, warnings, xlsx_href=href,
                   source_rev=a.source_rev, historical=a.historical,
-                  dashboard_href=_sibling(dash_out, p), provenance=prov)
+                  dashboard_href=_sibling(dash_out, p), provenance=prov,
+                  orphans=orphans)
         html_out = p
         did = True
         if not a.quiet:
@@ -1688,7 +2240,7 @@ def main(argv=None) -> int:
                       else a.outdir / f"{stem}_Budget.xlsx")
         write_budget_xlsx(rollup, cfg, a.input.name, budget_out, warnings,
                           source_rev=a.source_rev, historical=a.historical,
-                          provenance=prov)
+                          provenance=prov, mc=mc_block)
         did = True
         if not a.quiet:
             print(f"wrote {budget_out}")
@@ -1698,7 +2250,8 @@ def main(argv=None) -> int:
                         budget_href=_sibling(budget_out, dash_out),
                         bom_href=_sibling(html_out, dash_out),
                         source_rev=a.source_rev, historical=a.historical,
-                        provenance=prov)
+                        provenance=prov, orphans=orphans,
+                        mc_bundle=mc_bundle)
         did = True
         if not a.quiet:
             print(f"wrote {dash_out}")

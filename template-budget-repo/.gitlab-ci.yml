@@ -55,6 +55,12 @@ pages:
         export BOM_PREV_FILE="$PWD/prev_bom$bom_ext"
       fi
     - pip install -r requirements.txt
+    # Spend timeline (pdmbomgen design D17): pull each linked GitLab
+    # issue's current due date into costs.csv before the build, so the
+    # dashboard's cumulative cost-vs-time chart tracks the issues. For a
+    # private project, set a CI/CD variable GITLAB_ISSUE_TOKEN (a project
+    # or group access token with read_api). No Issue column -> no-op.
+    - python scripts/sync_issue_dates.py costs.csv
     - bash scripts/build_pages.sh "vault-src/$VAULT_BOM_PATH" "$BOM_CONFIG" public
   artifacts:
     paths:

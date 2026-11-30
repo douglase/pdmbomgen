@@ -33,6 +33,13 @@ contact_info = ""
 specs_file = "specs.csv"
 costs_file = "costs.csv"
 spec_separator = ";"
+# Monte Carlo cost risk (pdmbomgen design D15): the costs.csv Uncertainty
+# column holds 1σ (16th/84th-percentile) uncertainties around Best (the
+# median) — "20%", "+/-15000", "+30%/-10%". Split-normal marginals;
+# Gaussian copula with equicorrelation mc_correlation (0.3 by default —
+# not 0: ignoring correlation understates total risk). requirements.txt
+# installs the [mc] extra. Write "20%" if in doubt.
+mc = true
 
 [links]
 # "spec doc ↗" links on the dashboard + hyperlinks in the budget workbook;

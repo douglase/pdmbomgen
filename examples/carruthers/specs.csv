@@ -1,0 +1,8 @@
+File,Spec,Note
+FUVC-AS002.SLDASM,RFQ-OPTICS-001,one optics procurement covers the mirror and grating subtree
+FUVC-AS003.SLDASM,RFQ-DETECTOR-001,electrographic tube and film transport as one buy
+FUVC-AS004.SLDASM,RFQ-MECH-001,machined mount hardware; covers the fastener kit too
+FUVC-MH004.SLDPRT,RFQ-MECH-001,
+FUVC-EL002.SLDPRT,RFQ-POWER-001,
+FUVC-TH001.SLDPRT,RFQ-THERMAL-001,
+FUVC-DC001.SLDPRT,RFQ-MECH-001,dust cover planned for the next design cycle — not in the CAD export yet

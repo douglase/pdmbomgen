@@ -61,6 +61,12 @@ spec_separator = ";"
 # Paths are relative to where bomgen runs (the repo root in CI).
 specs_file = "examples/NCC-1701_specs.csv"
 costs_file = "examples/NCC-1701_costs.csv"
+# Monte Carlo cost-risk rollup (design D15): Best is the median; the costs
+# table's Uncertainty column holds 1σ (16th/84th-percentile) uncertainties
+# such as "20%", "+/-15000", "+30%/-10%". Split-normal marginals, Gaussian
+# copula with equicorrelation mc_correlation (0.3 — not 0: ignoring
+# correlation understates total risk). Needs pip install "pdmbomgen[mc]".
+mc = true
 # To link spec references to their controlled documents on the dashboard,
 # set spec_url_template in [links] below.
 
@@ -78,13 +84,13 @@ spec_url_template = "https://www.google.com/search?q={spec}"
 #                already ends in the vault name. Backslashes become "/".
 #   {file}     = the SolidWorks filename (NCC-FA001.SLDASM / NCC-FP005.SLDPRT).
 # Empty template (default) = no links. Example — a Found In of
-#   D:\Steward_Obs_PDM\STP\LAZ\ESC\Flight  (or E:\…, C:\…)
+#   D:\NRL_PDM\FUV\APOLLO16\Flight  (or E:\…, C:\…)
 # with the base below yields
-#   https://escpdm.as.arizona.edu/solidworkspdm/Steward_Obs_PDM/STP/LAZ/ESC/Flight
-# file_url_template = "https://escpdm.as.arizona.edu/solidworkspdm/Steward_Obs_PDM/{found_in}"
+#   https://pdm.example.edu/solidworkspdm/NRL_PDM/FUV/APOLLO16/Flight
+# file_url_template = "https://pdm.example.edu/solidworkspdm/NRL_PDM/{found_in}"
 # found_in_strip: optional override if the auto "<drive>:\<Vault>\" strip
 # isn't right for your layout — a literal prefix to remove instead, e.g.
-# "D:\\Steward_Obs_PDM\\STP" to also drop a fixed sub-folder.
+# "D:\\NRL_PDM\\FUV" to also drop a fixed sub-folder.
 file_url_template = ""
 found_in_strip = ""
 

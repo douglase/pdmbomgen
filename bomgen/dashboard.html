@@ -20,9 +20,11 @@ header .meta{color:var(--muted);font-size:12.5px;margin-top:4px}
 #prov dd{margin:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;overflow-wrap:anywhere}
 button,a.btn{padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:12.5px;cursor:pointer;color:inherit;text-decoration:none;display:inline-block}
 button:hover,a.btn:hover{border-color:var(--accent);color:var(--accent)}
-#warnbox{margin:10px 22px;padding:10px 14px;background:var(--hit);border:1px solid #e3b341;border-left:5px solid #b98900;border-radius:6px;color:#6b4a00;font-size:13px}
-#warnbox ul{margin:6px 0 0;padding-left:20px}
-#warnbox li{margin:2px 0}
+#warnbox,#orphanbox{margin:10px 22px;padding:10px 14px;background:var(--hit);border:1px solid #e3b341;border-left:5px solid #b98900;border-radius:6px;color:#6b4a00;font-size:13px}
+#warnbox ul,#orphanbox ul{margin:6px 0 0;padding-left:20px}
+#warnbox li,#orphanbox li{margin:2px 0}
+#orphanbox{border-left-color:#1a4d7c;border-color:#9db8d0;background:#eef3f8;color:#1f3a52}
+#orphanbox span{color:#51708c;font-size:11.5px}
 #tiles{display:flex;flex-wrap:wrap;gap:12px;padding:14px 22px 4px}
 .tile{flex:1 1 150px;max-width:230px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 14px}
 .tile .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -61,6 +63,7 @@ __HISTORICAL__
   __PROVENANCE__
 </header>
 __WARNBOX__
+__ORPHANS__
 <div id="tiles"></div>
 <div id="controls">
   <input id="q" type="search" placeholder="Filter parts / specs…">
@@ -197,6 +200,7 @@ function verMenu() {
   document.getElementById("verbox").appendChild(sel);
 }
 </script>
+__MC__
 <script src="versions.js" onload="verMenu()"></script>
 </body>
 </html>

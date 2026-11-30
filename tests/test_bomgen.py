@@ -792,6 +792,74 @@ def test_cost_table_passthrough_columns_reach_workbook(tmp_path):
     assert bs.cell(row=mach, column=9).value == "ITAR"
 
 
+def test_orphan_box_on_bom_page_without_budget_outputs(tmp_path):
+    """Specs/costs rows that match no PDM element are listed in a dedicated
+    box on the BOM page — even on a plain --html build, so specs planned
+    ahead of CAD stay visible without building the dashboard."""
+    (tmp_path / "bom.csv").write_text(SPECLESS_CSV, encoding="utf-8")
+    (tmp_path / "specs.csv").write_text(
+        "File,Spec\n"
+        "NCC-FA010.SLDASM,SPEC-WELD-001\n"
+        "NCC-FUTURE-9.SLDPRT,SPEC-MACH-002\n", encoding="utf-8")
+    (tmp_path / "costs.csv").write_text(
+        "Spec,WAG,Note\n"
+        "SPEC-WELD-001,25000,\n"
+        "SPEC-NOTYET-7,9000,awaiting CAD\n", encoding="utf-8")
+    cfgf = tmp_path / "cfg.toml"
+    cfgf.write_text('[columns]\nspecs = "Specs"\n[budget]\n'
+                    'specs_file = "specs.csv"\ncosts_file = "costs.csv"\n',
+                    encoding="utf-8")
+    out = tmp_path / "bom.html"
+    rc = bomgen.main([str(tmp_path / "bom.csv"), "-c", str(cfgf),
+                      "--html", str(out), "--quiet"])
+    assert rc == 0
+    page = out.read_text(encoding="utf-8")
+    assert 'id="orphanbox"' in page
+    assert "NCC-FUTURE-9.SLDPRT" in page and "(spec assignment)" in page
+    assert "SPEC-NOTYET-7" in page and "(costed spec)" in page
+    assert "awaiting CAD" in page
+    # the count-style banner warnings still fire alongside the box
+    assert "V13" in page and "V16" in page
+
+
+def test_orphan_box_absent_when_everything_matches(tmp_path):
+    (tmp_path / "bom.csv").write_text(SPECLESS_CSV, encoding="utf-8")
+    (tmp_path / "specs.csv").write_text(
+        "File,Spec\nNCC-FA010.SLDASM,SPEC-WELD-001\n", encoding="utf-8")
+    (tmp_path / "costs.csv").write_text(
+        "Spec,WAG\nSPEC-WELD-001,25000\n", encoding="utf-8")
+    cfgf = tmp_path / "cfg.toml"
+    cfgf.write_text('[columns]\nspecs = "Specs"\n[budget]\n'
+                    'specs_file = "specs.csv"\ncosts_file = "costs.csv"\n',
+                    encoding="utf-8")
+    out = tmp_path / "bom.html"
+    rc = bomgen.main([str(tmp_path / "bom.csv"), "-c", str(cfgf),
+                      "--html", str(out), "--quiet"])
+    assert rc == 0
+    assert 'id="orphanbox"' not in out.read_text(encoding="utf-8")
+    # and with no tables configured at all, no box either
+    cfgf.write_text('[columns]\nspecs = "Specs"\n', encoding="utf-8")
+    rc = bomgen.main([str(tmp_path / "bom.csv"), "-c", str(cfgf),
+                      "--html", str(out), "--quiet"])
+    assert rc == 0
+    assert 'id="orphanbox"' not in out.read_text(encoding="utf-8")
+
+
+def test_orphan_box_on_dashboard(tmp_path):
+    (tmp_path / "bom.csv").write_text(SPECLESS_CSV, encoding="utf-8")
+    (tmp_path / "specs.csv").write_text(
+        "File,Spec\nNCC-FUTURE-9.SLDPRT,SPEC-MACH-002\n", encoding="utf-8")
+    cfgf = tmp_path / "cfg.toml"
+    cfgf.write_text('[columns]\nspecs = "Specs"\n[budget]\n'
+                    'specs_file = "specs.csv"\n', encoding="utf-8")
+    out = tmp_path / "dash.html"
+    rc = bomgen.main([str(tmp_path / "bom.csv"), "-c", str(cfgf),
+                      "--dashboard", str(out), "--quiet"])
+    assert rc == 0
+    page = out.read_text(encoding="utf-8")
+    assert 'id="orphanbox"' in page and "NCC-FUTURE-9.SLDPRT" in page
+
+
 def test_rollup_costs_totals_and_warnings(tmp_path):
     rollup, warnings = _tables_build(tmp_path)
     assert rollup["costed"] is True

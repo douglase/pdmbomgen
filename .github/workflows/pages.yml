@@ -39,7 +39,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install pdmbomgen (same packaging downstream repos use)
-        run: pip install ".[test]"
+        run: pip install ".[test,mc]"
       - name: Run tests
         run: python -m pytest tests/ -q
       - name: Build site (index.html + .xlsx)

@@ -13,6 +13,7 @@ use the "Edit on GitHub" button on any page to change one.
 
    README <_docs/README>
    Budget guide <_docs/BUDGET_GUIDE>
+   Budget tutorial (for administrators) <_docs/BUDGET_TUTORIAL>
    Pages setup <_docs/PAGES_SETUP>
    Budget plan <_docs/BUDGET_PLAN>
    Materials plan <_docs/MATERIALS_DB_PLAN>

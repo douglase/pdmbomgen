@@ -37,18 +37,30 @@ so a quoted weldment includes its piece parts, and the PDM export never
 needs a specs column. Rows naming files that left the BOM warn (V13)
 instead of silently rotting.
 
-**`costs.csv`** (`Spec,WAG,ROM,Quote[,Note,…]`) — spec-level dollars,
-any subset filled; values like `$12,000` parse. Uncosted specs and stale
+**`costs.csv`** (`Spec,WAG,ROM,Quote[,Uncertainty,Note,…]`) — spec-level
+dollars, any subset filled; values like `$12,000` parse. The
+`Uncertainty` column (for example `20%` or `+30%/-10%`, 1σ around Best
+as the median) drives the Monte Carlo cost-risk rollup: P50/P70 tiles,
+an S-curve, and variance-driver charts on the dashboard, plus a Monte
+Carlo sheet in the workbook. The `Issue` and `Due` columns add the
+**spend timeline**: link each row to its GitLab procurement issue and
+CI polls the issue's due date into `Due` before every build
+(`scripts/sync_issue_dates.py`; set a `GITLAB_ISSUE_TOKEN` CI/CD
+variable with `read_api` for private projects), so the dashboard's
+cumulative cost-vs-time chart follows the issue board. Uncosted specs and stale
 rows warn (V16), so the dashboard's *Specs costed* tile tells you when
 the budget total is incomplete. Every other column passes through to the
-workbook's Budget sheet verbatim — this template ships the
-export-control review set (*Hardware*, *Technology*, *Software*, *Intent
-to Publish Research Product Design*, *Existing Publication*,
-*Rationale*, *Vendor*); add or remove columns freely. Worked examples
-for both tables are in `BUDGET_GUIDE.md` in the pdmbomgen repository.
+Budget sheet verbatim — this template ships the export-control review
+set (*Hardware*, *Technology*, *Software*, *Intent to Publish Research
+Product Design*, *Existing Publication*, *Rationale*, *Vendor*); add or
+remove columns freely. Worked examples for both tables are in
+`BUDGET_GUIDE.md` in the pdmbomgen repository.
 
 Commit a change to either table (or wait for the weekly schedule to pick
 up vault and tool changes) and the site rebuilds.
+**Non-developers maintaining these sheets in Excel:** follow
+`BUDGET_TUTORIAL.md` in the pdmbomgen repository — a browser and Excel
+are all it needs.
 
 ## Set it up
 _One-time steps from empty repository to live dashboard._

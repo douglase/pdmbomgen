@@ -1,0 +1,205 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 E Douglas, University of Arizona and contributors
+"""Altair chart functions for the Monte Carlo cost-risk rollup (D16).
+
+Each chart is a pure function ``(mc_stats) -> alt.Chart`` so Jupyter
+users can call it and have the chart display inline::
+
+    from bomgen.mc_plots import scurve_chart
+    scurve_chart(rollup["mc"])
+
+Altair is imported lazily (optional ``mc`` extra); data is passed as
+``alt.Data(values=[...])`` records, never DataFrames, so pandas is not
+required. Provenance (seed, n, rho) goes in the chart subtitle.
+"""
+from __future__ import annotations
+
+# Site palette (matches the BOM page / dashboard chrome).
+ACCENT = "#1a4d7c"   # the single series color
+INK = "#22201c"      # text
+MUTED = "#7a756b"    # secondary text / guide labels
+GRID = "#d8d4cc"     # recessive grid and axis lines
+
+_FONT = '-apple-system, "Segoe UI", Helvetica, Arial, sans-serif'
+
+
+def _alt():
+    import altair as alt
+    return alt
+
+
+def _provenance(mc: dict) -> str:
+    s = mc.get("settings", {})
+    return (f"n = {s.get('n'):,} · seed = {s.get('seed')} · "
+            f"ρ = {s.get('rho')} · split-normal")
+
+
+def _theme(chart, mc: dict, title: str):
+    alt = _alt()
+    return chart.properties(
+        width=460, height=300,
+        title=alt.TitleParams(
+            text=title, subtitle=_provenance(mc), anchor="start",
+            color=INK, subtitleColor=MUTED, fontSize=14, subtitleFontSize=11,
+            font=_FONT, subtitleFont=_FONT),
+    ).configure_view(stroke=None).configure_axis(
+        gridColor=GRID, domainColor=GRID, tickColor=GRID,
+        labelColor=MUTED, titleColor=INK, labelFont=_FONT, titleFont=_FONT)
+
+
+def scurve_chart(mc: dict):
+    """S-curve of the total cost: percentile (P1-P99) vs cost.
+
+    Parameters
+    ----------
+    mc : dict
+        The ``rollup["mc"]`` block (``total.scurve``, ``total.p70``,
+        ``settings``, ``pointEstimate``).
+
+    Returns
+    -------
+    altair.Chart
+        A layered chart: the 2 px S-curve, a dashed labeled P70 guide
+        (NASA budget confidence level), a labeled vertical rule at the
+        point estimate (sum of Best), and a nearest-point crosshair with
+        a tooltip. Deliberately not ``.interactive()``.
+    """
+    alt = _alt()
+    t = mc["total"]
+    rows = [{"cost": r["cost"], "pct": r["p"]} for r in t["scurve"]]
+    data = alt.Data(values=rows)
+    x = alt.X("cost:Q", title="Total cost",
+              axis=alt.Axis(format="$.3~s"))
+    y = alt.Y("pct:Q", title="Percentile",
+              scale=alt.Scale(domain=[0, 100]))
+    line = alt.Chart(data).mark_line(
+        color=ACCENT, strokeWidth=2).encode(x=x, y=y)
+
+    hover = alt.selection_point(
+        nearest=True, on="pointermove", fields=["pct"], empty=False)
+    points = alt.Chart(data).mark_point(
+        color=ACCENT, filled=True, size=45).encode(
+        x=x, y=y,
+        opacity=alt.condition(hover, alt.value(1), alt.value(0)),
+        tooltip=[alt.Tooltip("pct:Q", title="Percentile"),
+                 alt.Tooltip("cost:Q", title="Cost", format="$,.0f")],
+    ).add_params(hover)
+    crosshair = alt.Chart(data).mark_rule(color=GRID).encode(
+        x=x, opacity=alt.condition(hover, alt.value(1), alt.value(0)))
+
+    p70 = t["p70"]
+    p70_data = alt.Data(values=[{"pct": 70, "cost": p70}])
+    p70_rule = alt.Chart(p70_data).mark_rule(
+        color=MUTED, strokeDash=[6, 4]).encode(y="pct:Q")
+    p70_label = alt.Chart(p70_data).mark_text(
+        align="left", dx=6, dy=-6, color=INK, font=_FONT, fontSize=11,
+        text=f"P70 ${p70:,.0f}").encode(x="cost:Q", y="pct:Q")
+
+    pe = mc["pointEstimate"]
+    pe_data = alt.Data(values=[{"cost": pe}])
+    pe_rule = alt.Chart(pe_data).mark_rule(color=MUTED).encode(x="cost:Q")
+    pe_label = alt.Chart(pe_data).mark_text(
+        angle=270, align="left", baseline="line-bottom", dx=4, dy=-4,
+        color=MUTED, font=_FONT, fontSize=11,
+        text=f"Σ Best ${pe:,.0f}").encode(x="cost:Q")
+
+    chart = alt.layer(crosshair, line, points,
+                      p70_rule, p70_label, pe_rule, pe_label)
+    return _theme(chart, mc, "Total cost S-curve")
+
+
+def drivers_chart(mc: dict, top: int = 8):
+    """Variance drivers: each spec's share of var(total), descending.
+
+    Parameters
+    ----------
+    mc : dict
+        The ``rollup["mc"]`` block (``specs[*].share``).
+    top : int
+        Number of specs shown (default 8).
+
+    Returns
+    -------
+    altair.Chart
+        Horizontal bars with 4 px rounded ends, bar-end percentage
+        labels, and a tooltip; shares are cov(x_j, total)/var(total)
+        and sum to 1 over all specs.
+    """
+    alt = _alt()
+    specs = sorted(mc["specs"], key=lambda s: s["share"], reverse=True)[:top]
+    rows = [{"spec": s["spec"], "share": s["share"]} for s in specs]
+    data = alt.Data(values=rows)
+    y = alt.Y("spec:N", title=None, sort="-x",
+              axis=alt.Axis(labelColor=INK, labelLimit=220))
+    x = alt.X("share:Q", title="Share of total variance",
+              axis=alt.Axis(format=".0%"))
+    bars = alt.Chart(data).mark_bar(
+        color=ACCENT, cornerRadiusEnd=4, height=16).encode(
+        x=x, y=y,
+        tooltip=[alt.Tooltip("spec:N", title="Spec"),
+                 alt.Tooltip("share:Q", title="Variance share",
+                             format=".1%")])
+    labels = alt.Chart(data).mark_text(
+        align="left", dx=5, color=INK, font=_FONT, fontSize=11).encode(
+        x=x, y=y, text=alt.Text("share:Q", format=".1%"))
+    return _theme(alt.layer(bars, labels), mc, "Cost-risk drivers")
+
+
+def timeline_chart(timeline: dict):
+    """Cumulative committed cost versus time (D17): the spend S-curve in
+    the schedule sense, one step per dated spec.
+
+    Parameters
+    ----------
+    timeline : dict
+        The ``rollup["timeline"]`` block: ``points`` (spec, due, best,
+        cumulative Best, in due order) and ``undatedBest``.
+
+    Returns
+    -------
+    altair.Chart
+        A step line of cumulative Best against each spec's due date, a
+        point per spec with a tooltip (spec, due date, its Best, the
+        running total), and — when some costed specs are undated — a
+        dashed guide at dated + undated total so the gap is visible.
+    """
+    alt = _alt()
+    rows = [{"spec": p["spec"], "due": p["due"], "best": p["best"],
+             "cum": p["cum"]} for p in timeline["points"]]
+    data = alt.Data(values=rows)
+    x = alt.X("due:T", title="Due date",
+              axis=alt.Axis(format="%b %Y", labelAngle=0))
+    y = alt.Y("cum:Q", title="Cumulative cost (Best)",
+              axis=alt.Axis(format="$.3~s"))
+    step = alt.Chart(data).mark_line(
+        color=ACCENT, strokeWidth=2, interpolate="step-after").encode(
+        x=x, y=y)
+    pts = alt.Chart(data).mark_point(
+        color=ACCENT, filled=True, size=55).encode(
+        x=x, y=y,
+        tooltip=[alt.Tooltip("spec:N", title="Spec"),
+                 alt.Tooltip("due:T", title="Due", format="%Y-%m-%d"),
+                 alt.Tooltip("best:Q", title="Best", format="$,.0f"),
+                 alt.Tooltip("cum:Q", title="Cumulative", format="$,.0f")])
+    layers = [step, pts]
+    total = rows[-1]["cum"] + timeline.get("undatedBest", 0.0)
+    if timeline.get("undatedBest"):
+        g = alt.Data(values=[{"cum": total}])
+        layers.append(alt.Chart(g).mark_rule(
+            color=MUTED, strokeDash=[6, 4]).encode(y="cum:Q"))
+        layers.append(alt.Chart(g).mark_text(
+            align="right", dx=-4, dy=-7, color=MUTED, font=_FONT,
+            fontSize=11,
+            text=f"incl. undated ${total:,.0f}").encode(y="cum:Q",
+                                                        x=alt.value(458)))
+    chart = alt.layer(*layers).properties(
+        width=460, height=300,
+        title=alt.TitleParams(
+            text="Cumulative cost vs time", anchor="start", color=INK,
+            subtitle="Best per spec, stepped at each GitLab-issue due date",
+            subtitleColor=MUTED, fontSize=14, subtitleFontSize=11,
+            font=_FONT, subtitleFont=_FONT),
+    ).configure_view(stroke=None).configure_axis(
+        gridColor=GRID, domainColor=GRID, tickColor=GRID,
+        labelColor=MUTED, titleColor=INK, labelFont=_FONT, titleFont=_FONT)
+    return chart

@@ -3,6 +3,8 @@ _How to group a BOM into procurement categories, attach dollars and export-contr
 
 This guide covers the spec and budget features of [pdmbomgen](README.md).
 For the design rationale, see [`BOMGEN_DESIGN.md`](BOMGEN_DESIGN.md) §5.4 and decision D14.
+Maintaining the sheets in Excel without any developer tools?
+Start with the step-by-step [`BUDGET_TUTORIAL.md`](BUDGET_TUTORIAL.md) instead.
 
 > [!Important]
 > The two CSV tables below are the cost model of record.
@@ -103,6 +105,112 @@ How costing works:
 
 -------
 
+## Step 2b: Add uncertainties (optional)
+_One more costs.csv column turns the budget into a cost-risk model._
+
+Add an ``Uncertainty`` column to ``costs.csv``
+(install the extra once: ``pip install "pdmbomgen[mc]"``,
+then build with ``--mc`` or set ``mc = true`` under ``[budget]``).
+
+The convention, in plain words:
+**Best is your median** — the 50/50 point, half the time it costs more.
+**The uncertainty is 1σ**, the 16th and 84th percentiles:
+``Best − σ₋`` to ``Best + σ₊`` spans the middle two-thirds of outcomes.
+These are standard uncertainties, not worst cases.
+**If in doubt, write `20%`.**
+
+| You write | Meaning (Best = $1,000) |
+|---|---|
+| `20%` or `±20%` or `+/-20%` | σ₋ = σ₊ = $200 |
+| `$150` or `+/-150` | σ₋ = σ₊ = $150 (absolute dollars) |
+| `+30%/-10%` | σ₊ = $300, σ₋ = $100 (costs skew high) |
+| `+300/-100` | same, in dollars |
+| `0%` | exact (a signed quote) |
+| *(blank)* | `[budget].default_uncertainty`, or exact if none (warning V18) |
+
+A `%` on either side of an asymmetric value makes both sides relative:
+`+30/-10%` means `+30%/-10%`.
+Dollar signs, commas, and spaces are fine; `TBD` or `~20%` are not —
+unusable cells fall back to the default with warning V17,
+and an absolute value under 1% of Best gets a "did you mean %?" hint.
+
+## Step 2c: Schedule the spend (optional)
+_Two more columns turn the budget into a cumulative cost-vs-time projection._
+
+Add an `Issue` column linking each cost row to its GitLab procurement
+issue, and a `Due` column with the date the spend lands:
+
+```text
+Spec,WAG,Issue,Due
+RFQ-OPTICS-001,85000,https://gitlab.example.mil/nrl/fuvc/-/issues/1,1971-06-15
+```
+
+You don't maintain `Due` by hand when issues are linked:
+`scripts/sync_issue_dates.py` polls each linked issue's **due date**
+through the GitLab API and writes it into the column — the budget-repo
+template runs it in CI before every build, so moving a date on the
+issue board moves it on the dashboard at the next build. bomgen itself
+never touches the network (the script is the only thing that does).
+Rows without an issue link keep whatever date you type; dates parse as
+`YYYY-MM-DD` (what the sync writes) or `M/D/YYYY` (what US Excel
+saves), and anything else warns (V22) and leaves the spec undated.
+For private projects, set a `GITLAB_ISSUE_TOKEN` CI/CD variable
+(a project or group access token with `read_api`).
+
+The dashboard then gains a **Spend timeline** section: a step chart of
+cumulative Best in due-date order, a table with each spec's date,
+amount, running total and issue link, and an "undated but costed" note
+so unscheduled money can't hide. The chart also lands in
+`mc_charts/timeline.{vl.json,svg,png}`.
+
+![Cumulative cost versus time for the FUVC mockup budget](docs/images/mc_timeline.png)
+
+## Read the Monte Carlo
+_What the simulation adds to the dashboard and workbook._
+
+bomgen draws correlated samples of every costed spec
+(split-normal marginals — median Best, the two sigmas as quoted —
+coupled by a Gaussian copula with equicorrelation ρ, default 0.3:
+ignoring correlation understates total risk, which is why the default
+isn't 0; compare Book's 20% default and Smart's 63% "robust default",
+ICEAA 2014).
+Negative draws clip at $0 (warning V19 when that distorts a spec).
+The seed is fixed, so CI builds reproduce exactly.
+
+- **P50** — the median total; a budget at P50 overruns half the time.
+- **P70** — NASA's budgeting confidence level; the headline number.
+- **P84 / P16** — the ±1σ band, quoted astronomy-style:
+  `$249,322 +$97,359/−$64,867`.
+- **The S-curve** — cost vs confidence, P1 through P99; the dashed guide
+  marks P70 and the vertical rule marks the point estimate (Σ Best).
+- **Variance drivers** — each spec's share of the total variance
+  (they sum to 100%): where reducing uncertainty buys the most.
+
+![Total cost S-curve for the FUVC mockup budget](docs/images/mc_scurve.png)
+![Cost-risk drivers for the FUVC mockup budget](docs/images/mc_drivers.png)
+
+The figures come from the complete worked example in
+[`examples/carruthers/`](examples/carruthers/) — a mockup budget for
+George Carruthers' Far Ultraviolet Camera/Spectrograph, the NRL
+instrument Apollo 16 operated on the lunar surface in 1972
+(illustrative numbers, real pipeline: BOM export, specs table, costs
+table with every uncertainty form, and configuration).
+
+The dashboard gains the P50/P70/±σ tiles, both charts
+(rendered offline — the page stays self-contained, about 0.9 MB larger),
+and the same numbers as an accessible table;
+the workbook gains a static **Monte Carlo** sheet
+(per-spec σ, percentiles, variance share, clipped %, and the S-curve
+table); `mc_charts/` holds each chart as `.vl.json`, `.svg`, and `.png`
+for reports and papers. In a notebook:
+
+```python
+from bomgen.mc_plots import scurve_chart
+scurve_chart(rollup["mc"])   # displays inline in Jupyter
+```
+
+
+
 ## What bomgen produces
 _One interactive page for reading, one workbook for costing._
 
@@ -138,14 +246,28 @@ _Every warning appears in the yellow banner at the top of every output and in th
 | V10 | Parts covered by no spec, or the specs column is missing | Add specs.csv rows (or map the column) |
 | V11 | A file lists several specs | Nothing — the first listed is the budget category |
 | V12 | A spec'd item sits inside another spec'd subtree | Check for double-counted cost |
-| V13 | A specs.csv row matches no BOM file, or the file is missing | Delete the stale row or fix the path |
+| V13 | A specs.csv row matches no BOM file — planned ahead of CAD, or stale | Nothing if the part is coming; otherwise delete the row |
 | V14 | specs.csv overrides the export's specs column | Nothing — the table is authoritative |
 | V15 | A costs.csv row is a duplicate or holds an unparseable value | Fix the row |
-| V16 | A spec is uncosted, a cost row is stale, or the costs file is missing | Add or prune costs.csv rows |
+| V16 | A spec is uncosted, a cost row matches no spec in the BOM yet, or the costs file is missing | Add or prune costs.csv rows |
+| V17 | An Uncertainty cell is unusable, or an absolute σ is under 1% of Best | Fix the cell; the message shows the raw text, the default used, and a "did you mean %?" hint |
+| V18 | A costed spec has no uncertainty and no default (treated as exact) | Add a cell, or set `[budget].default_uncertainty` |
+| V19 | A spec's lower tail clips at $0 for more than 1% of draws | σ₋ is large relative to Best; check that uncertainty |
+| V20 | Monte Carlo requested but numpy is missing, or ρ is outside [0, 1) | `pip install "pdmbomgen[mc]"`, or fix `mc_correlation` |
+| V21 | Monte Carlo ran but the charts were skipped | `pip install "pdmbomgen[mc]"`; the tables are complete |
+| V22 | A Due date is unreadable | Use `YYYY-MM-DD` or `M/D/YYYY`; the spec shows as undated until fixed |
 
 **NOTE:** the build log also prints `info:` lines with the effective `spec_url_template`,
 how many groups got linked, and the costed totals.
 When something doesn't show up on the dashboard, read those lines first.
+
+Rows that match no PDM element get more than a count:
+the BOM page and the dashboard show a dedicated
+**"Listed in the budget tables but not in this BOM"** box
+naming every such spec assignment and costed spec —
+your early-planning rows stay visible until the parts reach the PDM export.
+The check runs whenever the tables are configured,
+even on builds that produce only the BOM page.
 
 ## Choose where the files live
 _In the vault repository for simplicity, or in a budget repository for separation._
