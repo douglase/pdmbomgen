@@ -203,7 +203,7 @@ def test_golden_against_vendored_reference():
 
 
 def test_truncation_clips_and_counts():
-    np = pytest.importorskip("numpy")
+    pytest.importorskip("numpy")
     r = mc.simulate([{"spec": "A", "best": 1000.0, "sigma_minus": 500.0,
                       "sigma_plus": 500.0}], n=100_000, rho=0.0, rng=0)
     # P(x<0) = Phi(-2) = 2.28%: above the 1% V19 threshold

@@ -432,7 +432,7 @@ def _build_file_url(template: str, found_in: str, strip: str,
 
 
 def derive(root: BomNode, cfg: dict) -> None:
-    col, rules, proj = cfg["columns"], cfg["rules"], cfg["project"]
+    col, rules = cfg["columns"], cfg["rules"]
     pn_re = re.compile(rules["part_number_pattern"])
     links = cfg.get("links", {})
     url_tmpl = links.get("file_url_template", "")
@@ -683,8 +683,9 @@ UNASSIGNED = "(unassigned)"
 
 def _spec_key(s: str) -> str:
     """Normalized match key for filenames and spec names in the external
-    tables: whitespace-collapsed, case-insensitive (PDM filenames are)."""
-    return re.sub(r"\s+", " ", (s or "").strip()).casefold()
+    tables: whitespace-collapsed, case-insensitive (PDM filenames are).
+    The same normalization as material-name matching, by design."""
+    return material_cache_key(s)
 
 
 def _read_table(path: Path,
@@ -1031,8 +1032,6 @@ def _run_mc(rollup: dict, bcfg: dict, warnings: list[str],
                     sm = sp = 0.0
                     label = f"{raw or cell} -> (exact)"
                     exact.append(s["name"])
-            except ValueError:
-                sm = sp = 0.0  # blank handled above; defensive
         items.append({"spec": s["name"], "best": best,
                       "sigma_minus": sm, "sigma_plus": sp})
         raws.append(label)
@@ -1519,7 +1518,7 @@ def write_excel(root: BomNode, cfg: dict, out: Path,
     for j, w in enumerate([9, 26, 62, 55, 8, 15, 12]
                           + [14] * len(passthrough) + [14] * len(mat_props)):
         ws.column_dimensions[L(n_mark + j)].width = w
-    ws.freeze_panes = f"B18"
+    ws.freeze_panes = "B18"
     ws.auto_filter.ref = f"{L(n_mark)}17:{L(total_cols - 1)}{r - 1}"
 
     wb.save(out)
