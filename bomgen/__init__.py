@@ -135,6 +135,15 @@ DEFAULT_CONFIG = {
         # default uncertainty for costed specs with a blank cell; "" means
         # no default (blank = exact, warned once as V18). E.g. "20%".
         "default_uncertainty": "",
+        # Spend timeline (D17): a costs-table Issue column links each row to
+        # its GitLab procurement issue, and a Due column (populated by
+        # scripts/sync_issue_dates.py from each issue's due date, or by
+        # hand) dates the spend. Dated rows feed the dashboard's cumulative
+        # cost-vs-time chart; dates parse as YYYY-MM-DD or M/D/YYYY (V22 on
+        # anything else). bomgen itself never polls GitLab — the sync script
+        # runs in CI before the build, keeping the generator network-free.
+        "issue_column": "Issue",
+        "due_column": "Due",
     },
 }
 
@@ -765,6 +774,19 @@ def apply_spec_table(root: BomNode, table: dict[str, dict],
     return orphans
 
 
+def _parse_due(s: str) -> str | None:
+    """Parse a Due cell into ISO YYYY-MM-DD. Accepts ISO dates (what the
+    issue-sync script and GitLab write) and the M/D/YYYY or M/D/YY forms US
+    Excel saves. Returns None for anything else (V22 in the rollup)."""
+    s = (s or "").strip()
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y"):
+        try:
+            return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return None
+
+
 def _parse_money(s: str) -> float | None:
     s = (s or "").strip().replace("$", "").replace(",", "")
     if not s:
@@ -909,6 +931,15 @@ def budget_rollup(root: BomNode, cfg: dict, warnings: list[str],
 
     specs_out = []
     uncosted: list[str] = []
+    bad_due: list[str] = []
+    # spend-timeline columns (D17), matched like every other header
+    bcfg_ = cfg.get("budget", {})
+    due_col = next((h for h in (cost_cols or [])
+                    if _spec_key(h) == _spec_key(
+                        bcfg_.get("due_column", "Due"))), None)
+    issue_col = next((h for h in (cost_cols or [])
+                      if _spec_key(h) == _spec_key(
+                          bcfg_.get("issue_column", "Issue"))), None)
     for name in sorted(k for k in groups if k != UNASSIGNED):
         g = groups[name]
         lines = list(g["lines"].values())
@@ -917,6 +948,13 @@ def budget_rollup(root: BomNode, cfg: dict, warnings: list[str],
         cost = costs.get(_spec_key(name)) if costs is not None else None
         if costs is not None and cost is None:
             uncosted.append(name)
+        if cost is not None:
+            raw_due = cost.get("extra", {}).get(due_col, "") if due_col else ""
+            cost["due"] = _parse_due(raw_due) if raw_due.strip() else None
+            if raw_due.strip() and cost["due"] is None:
+                bad_due.append(f"{name}: {raw_due.strip()!r}")
+            cost["issue"] = (cost.get("extra", {}).get(issue_col, "").strip()
+                             if issue_col else "")
         specs_out.append({"name": name, "url": g["url"], "lines": lines,
                           "totalQty": sum(l["qty"] for l in lines),
                           "cost": cost})
@@ -924,6 +962,33 @@ def budget_rollup(root: BomNode, cfg: dict, warnings: list[str],
         warnings.append(
             f"V16: {len(uncosted)} spec(s) have no entry in the costs file "
             f"(e.g. {', '.join(uncosted[:3])}) — budget total is incomplete")
+    if bad_due:
+        warnings.append(
+            f"V22: {len(bad_due)} due date(s) unreadable "
+            f"(e.g. {'; '.join(bad_due[:3])}) — use YYYY-MM-DD (what the "
+            "issue sync writes) or M/D/YYYY; those specs are undated on "
+            "the timeline")
+    # spend timeline (D17): cumulative Best over the dated specs, in due
+    # order; undated-but-costed Best is reported so it can't hide
+    dated = sorted((s for s in specs_out
+                    if s["cost"] and s["cost"].get("due")
+                    and s["cost"]["best"] is not None),
+                   key=lambda s: s["cost"]["due"])
+    timeline = None
+    if dated:
+        cum, points = 0.0, []
+        for s in dated:
+            cum += s["cost"]["best"]
+            points.append({"spec": s["name"], "due": s["cost"]["due"],
+                           "best": s["cost"]["best"], "cum": cum,
+                           "issue": s["cost"].get("issue", "")})
+        undated = [s for s in specs_out
+                   if s["cost"] and not s["cost"].get("due")
+                   and s["cost"]["best"] is not None]
+        timeline = {"points": points,
+                    "undatedBest": float(sum(s["cost"]["best"]
+                                             for s in undated)),
+                    "undatedSpecs": [s["name"] for s in undated]}
     orphan_costs: list[dict] = []
     if costs is not None:
         group_keys = {_spec_key(s["name"]) for s in specs_out}
@@ -949,6 +1014,7 @@ def budget_rollup(root: BomNode, cfg: dict, warnings: list[str],
         "costed": costs is not None,
         "costCols": list(cost_cols or []),
         "orphanCosts": orphan_costs,
+        "timeline": timeline,
         "counts": {
             "specs": len(specs_out),
             "lines": sum(len(s["lines"]) for s in specs_out),
@@ -962,6 +1028,41 @@ def budget_rollup(root: BomNode, cfg: dict, warnings: list[str],
                        + sum(1 for l in ulines if l.get("diff")),
         },
     }
+
+
+def _render_timeline_chart(timeline: dict, warnings: list[str],
+                           charts_dir: Path, bundle: str) -> str:
+    """Render the cumulative cost-vs-time chart (D17) into mc_charts/ and
+    embed its Vega-Lite spec in the rollup. Returns the inline vega-embed
+    bundle (reusing one the Monte Carlo already produced). Missing chart
+    dependencies degrade to V21, never a crash."""
+    try:
+        import altair as alt
+        import vl_convert as vlc
+        from bomgen import mc_plots
+        spec = mc_plots.timeline_chart(timeline).to_dict()
+        charts_dir.mkdir(parents=True, exist_ok=True)
+        (charts_dir / "timeline.vl.json").write_text(
+            json.dumps(spec, indent=1), encoding="utf-8")
+        (charts_dir / "timeline.svg").write_text(
+            vlc.vegalite_to_svg(spec), encoding="utf-8")
+        (charts_dir / "timeline.png").write_bytes(
+            vlc.vegalite_to_png(spec, scale=2))
+        timeline["chart"] = spec
+        if not bundle:
+            ver = ".".join(alt.SCHEMA_VERSION.lstrip("v").split(".")[:2])
+            bundle = vlc.javascript_bundle(vl_version=ver)
+    except ImportError:
+        if not any(w.startswith("V21") for w in warnings):
+            warnings.append(
+                "V21: spend-timeline chart skipped (altair or vl-convert "
+                'not installed) — pip install "pdmbomgen[mc]"; the due '
+                "dates still appear in the budget workbook")
+    except Exception as err:
+        warnings.append(
+            f"V21: spend-timeline chart rendering failed ({err}) — the "
+            "due dates still appear in the budget workbook")
+    return bundle
 
 
 DIFF_GREEN = "E2EFDA"  # light green fill for rows changed/added vs previous
@@ -1238,7 +1339,11 @@ def write_budget_xlsx(rollup: dict, cfg: dict, src_name: str, out: Path,
         for off, h in enumerate(xcols):
             val = cost.get("extra", {}).get(h, "") if cost else ""
             if val:
-                bs.cell(row=r, column=9 + off, value=val)
+                c = bs.cell(row=r, column=9 + off, value=val)
+                if val.startswith(("http://", "https://")):
+                    c.hyperlink = val  # e.g. the GitLab issue link (D17)
+                    c.font = Font(name=fontname, size=10, color="0563C1",
+                                  underline="single")
         for j in range(2, 9 + len(xcols)):
             bs.cell(row=r, column=j).font = F(11)
         url = g.get("url", "")
@@ -1758,31 +1863,57 @@ if (MC) {
     vegaEmbed("#mc-drivers", MC.charts.drivers, {actions: false});
   }
 }
+const TL = DATA.timeline;
+if (TL) {
+  let h = `<div id="tlsec"><div class="mchead">Spend timeline</div>
+    <div class="muted mcnote">Cumulative Best in GitLab-issue due-date order.</div>`;
+  if (TL.chart && window.vegaEmbed) h += `<div id="tl-chart"></div>`;
+  h += `<table id="tltab"><thead><tr><th>Due</th><th>Spec</th><th>Best</th>
+    <th>Cumulative</th><th>Issue</th></tr></thead><tbody>`;
+  for (const p of TL.points) {
+    const iss = p.issue
+      ? `<a href="${esc(p.issue)}" target="_blank" rel="noopener">${esc(p.issue.split("/").pop())}</a>` : "";
+    h += `<tr><td>${esc(p.due)}</td><td>${esc(p.spec)}</td>
+      <td class="num">${fmt$(p.best)}</td><td class="num">${fmt$(p.cum)}</td>
+      <td>${iss}</td></tr>`;
+  }
+  h += `</tbody></table>`;
+  if (TL.undatedBest)
+    h += `<div class="muted mcnote">undated but costed: ${fmt$(TL.undatedBest)}
+      (${TL.undatedSpecs.map(esc).join(", ")}) — link their GitLab issues or fill Due</div>`;
+  h += `</div>`;
+  document.querySelector("footer").insertAdjacentHTML("beforebegin", h);
+  if (TL.chart && window.vegaEmbed)
+    vegaEmbed("#tl-chart", TL.chart, {actions: false});
+}
 """
 
 _MC_CSS = """
-#mcsec{margin:14px 22px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:8px}
-#mcsec .mchead{font-weight:600;font-size:15px;margin-bottom:2px}
-#mcsec .mcnote{margin:2px 0 8px}
+#mcsec,#tlsec{margin:14px 22px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:8px}
+#mcsec .mchead,#tlsec .mchead{font-weight:600;font-size:15px;margin-bottom:2px}
+#mcsec .mcnote,#tlsec .mcnote{margin:2px 0 8px}
 #mcsec .mccharts{display:flex;flex-wrap:wrap;gap:18px;margin:10px 0}
-#mctab{font-size:12.5px;margin-top:6px}
+#mctab,#tltab{font-size:12.5px;margin-top:6px}
 #mctab tr.mctotal td{font-weight:600;border-top:2px solid var(--line)}
 #tiles .tile.mcwide .v{font-size:15px;line-height:2}
 #tiles .tile.mctile .l{text-transform:none}
 """
 
 
-def _mc_section_html(mc: dict | None, bundle: str) -> str:
-    """The dashboard's Monte Carlo chunk, injected only when MC ran (so a
-    non-MC dashboard is unchanged, byte for byte, apart from timestamps).
-    Holds the styles, the offline vega/vega-lite/vega-embed bundle (D16 —
-    about 0.9 MB, the price of a self-contained page with no CDN), and the
-    script that prepends the P50/P70/±sigma tiles, renders both charts,
-    and always writes the accessible table view."""
-    if not mc:
+def _mc_section_html(rollup: dict, bundle: str) -> str:
+    """The dashboard's chart chunk, injected only when the Monte Carlo ran
+    or the spend timeline exists (so a plain dashboard is unchanged, byte
+    for byte, apart from timestamps). Holds the styles, the offline
+    vega/vega-lite/vega-embed bundle (D16 — about 0.9 MB, the price of a
+    self-contained page with no CDN), and the script that prepends the
+    P50/P70/±sigma tiles, renders the charts, and always writes the
+    accessible tables."""
+    mc = rollup.get("mc")
+    tl = rollup.get("timeline")
+    if not mc and not tl:
         return ""
     parts = [f"<style>{_MC_CSS}</style>"]
-    if mc.get("charts") and bundle:
+    if bundle and ((mc or {}).get("charts") or (tl or {}).get("chart")):
         # a literal "</script" inside the bundle would end the tag early
         parts.append("<script>"
                      + bundle.replace("</script", "<\\/script")
@@ -1837,7 +1968,7 @@ def write_dashboard(rollup: dict, cfg: dict, src_name: str, out: Path,
             .replace("__WARNBOX__", _warnbox_html(warnings))
             .replace("__ORPHANS__", _orphans_html(orphans))
             .replace("__MC__\n",
-                     _mc_section_html(rollup.get("mc"), mc_bundle)))
+                     _mc_section_html(rollup, mc_bundle)))
     out.write_text(page, encoding="utf-8")
 
 
@@ -2048,19 +2179,18 @@ def main(argv=None) -> int:
     if a.mc_correlation is not None:
         bcfg["mc_correlation"] = a.mc_correlation
     mc_on = a.mc or bool(bcfg.get("mc"))
-    if (mc_on and rollup is not None and rollup.get("costed")
-            and (a.budget or a.dashboard)):
+    charts_dir: Path | None = None
+    if a.budget or a.dashboard:
         if dash_out is not None:
             charts_dir = dash_out.parent / "mc_charts"
         elif isinstance(a.budget, Path):
             charts_dir = a.budget.parent / "mc_charts"
         else:
             charts_dir = a.outdir / "mc_charts"
-        w0 = len(warnings)
+    w0 = len(warnings)
+    if (mc_on and rollup is not None and rollup.get("costed")
+            and (a.budget or a.dashboard)):
         mc_block, mc_bundle = _run_mc(rollup, bcfg, warnings, charts_dir)
-        if not a.quiet:  # V17-V21 arrive after the main warning pass
-            for w in warnings[w0:]:
-                print(f"warning: {w}", file=sys.stderr)
         if mc_block is not None:
             rollup["mc"] = mc_block
             if not a.quiet:
@@ -2070,6 +2200,15 @@ def main(argv=None) -> int:
                       f"rho={s['rho']} -> P50 ${t['p50']:,.0f} · "
                       f"P70 ${t['p70']:,.0f} · P84 ${t['p84']:,.0f}",
                       file=sys.stderr)
+    # spend timeline chart (D17): independent of the Monte Carlo — any
+    # rollup with dated costs gets the cumulative cost-vs-time chart
+    if (rollup is not None and rollup.get("timeline")
+            and charts_dir is not None):
+        mc_bundle = _render_timeline_chart(rollup["timeline"], warnings,
+                                           charts_dir, mc_bundle)
+    if not a.quiet:  # V17-V22 arrive after the main warning pass
+        for w in warnings[w0:]:
+            print(f"warning: {w}", file=sys.stderr)
 
     def _sibling(target: Path | None, of: Path) -> str:
         return (target.name if target is not None

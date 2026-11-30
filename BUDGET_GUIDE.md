@@ -134,6 +134,37 @@ Dollar signs, commas, and spaces are fine; `TBD` or `~20%` are not —
 unusable cells fall back to the default with warning V17,
 and an absolute value under 1% of Best gets a "did you mean %?" hint.
 
+## Step 2c: Schedule the spend (optional)
+_Two more columns turn the budget into a cumulative cost-vs-time projection._
+
+Add an `Issue` column linking each cost row to its GitLab procurement
+issue, and a `Due` column with the date the spend lands:
+
+```text
+Spec,WAG,Issue,Due
+RFQ-OPTICS-001,85000,https://gitlab.example.mil/nrl/fuvc/-/issues/1,1971-06-15
+```
+
+You don't maintain `Due` by hand when issues are linked:
+`scripts/sync_issue_dates.py` polls each linked issue's **due date**
+through the GitLab API and writes it into the column — the budget-repo
+template runs it in CI before every build, so moving a date on the
+issue board moves it on the dashboard at the next build. bomgen itself
+never touches the network (the script is the only thing that does).
+Rows without an issue link keep whatever date you type; dates parse as
+`YYYY-MM-DD` (what the sync writes) or `M/D/YYYY` (what US Excel
+saves), and anything else warns (V22) and leaves the spec undated.
+For private projects, set a `GITLAB_ISSUE_TOKEN` CI/CD variable
+(a project or group access token with `read_api`).
+
+The dashboard then gains a **Spend timeline** section: a step chart of
+cumulative Best in due-date order, a table with each spec's date,
+amount, running total and issue link, and an "undated but costed" note
+so unscheduled money can't hide. The chart also lands in
+`mc_charts/timeline.{vl.json,svg,png}`.
+
+![Cumulative cost versus time for the FUVC mockup budget](docs/images/mc_timeline.png)
+
 ## Read the Monte Carlo
 _What the simulation adds to the dashboard and workbook._
 
@@ -224,6 +255,7 @@ _Every warning appears in the yellow banner at the top of every output and in th
 | V19 | A spec's lower tail clips at $0 for more than 1% of draws | σ₋ is large relative to Best; check that uncertainty |
 | V20 | Monte Carlo requested but numpy is missing, or ρ is outside [0, 1) | `pip install "pdmbomgen[mc]"`, or fix `mc_correlation` |
 | V21 | Monte Carlo ran but the charts were skipped | `pip install "pdmbomgen[mc]"`; the tables are complete |
+| V22 | A Due date is unreadable | Use `YYYY-MM-DD` or `M/D/YYYY`; the spec shows as undated until fixed |
 
 **NOTE:** the build log also prints `info:` lines with the effective `spec_url_template`,
 how many groups got linked, and the costed totals.

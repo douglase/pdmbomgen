@@ -143,3 +143,63 @@ def drivers_chart(mc: dict, top: int = 8):
         align="left", dx=5, color=INK, font=_FONT, fontSize=11).encode(
         x=x, y=y, text=alt.Text("share:Q", format=".1%"))
     return _theme(alt.layer(bars, labels), mc, "Cost-risk drivers")
+
+
+def timeline_chart(timeline: dict):
+    """Cumulative committed cost versus time (D17): the spend S-curve in
+    the schedule sense, one step per dated spec.
+
+    Parameters
+    ----------
+    timeline : dict
+        The ``rollup["timeline"]`` block: ``points`` (spec, due, best,
+        cumulative Best, in due order) and ``undatedBest``.
+
+    Returns
+    -------
+    altair.Chart
+        A step line of cumulative Best against each spec's due date, a
+        point per spec with a tooltip (spec, due date, its Best, the
+        running total), and — when some costed specs are undated — a
+        dashed guide at dated + undated total so the gap is visible.
+    """
+    alt = _alt()
+    rows = [{"spec": p["spec"], "due": p["due"], "best": p["best"],
+             "cum": p["cum"]} for p in timeline["points"]]
+    data = alt.Data(values=rows)
+    x = alt.X("due:T", title="Due date",
+              axis=alt.Axis(format="%b %Y", labelAngle=0))
+    y = alt.Y("cum:Q", title="Cumulative cost (Best)",
+              axis=alt.Axis(format="$.3~s"))
+    step = alt.Chart(data).mark_line(
+        color=ACCENT, strokeWidth=2, interpolate="step-after").encode(
+        x=x, y=y)
+    pts = alt.Chart(data).mark_point(
+        color=ACCENT, filled=True, size=55).encode(
+        x=x, y=y,
+        tooltip=[alt.Tooltip("spec:N", title="Spec"),
+                 alt.Tooltip("due:T", title="Due", format="%Y-%m-%d"),
+                 alt.Tooltip("best:Q", title="Best", format="$,.0f"),
+                 alt.Tooltip("cum:Q", title="Cumulative", format="$,.0f")])
+    layers = [step, pts]
+    total = rows[-1]["cum"] + timeline.get("undatedBest", 0.0)
+    if timeline.get("undatedBest"):
+        g = alt.Data(values=[{"cum": total}])
+        layers.append(alt.Chart(g).mark_rule(
+            color=MUTED, strokeDash=[6, 4]).encode(y="cum:Q"))
+        layers.append(alt.Chart(g).mark_text(
+            align="right", dx=-4, dy=-7, color=MUTED, font=_FONT,
+            fontSize=11,
+            text=f"incl. undated ${total:,.0f}").encode(y="cum:Q",
+                                                        x=alt.value(458)))
+    chart = alt.layer(*layers).properties(
+        width=460, height=300,
+        title=alt.TitleParams(
+            text="Cumulative cost vs time", anchor="start", color=INK,
+            subtitle="Best per spec, stepped at each GitLab-issue due date",
+            subtitleColor=MUTED, fontSize=14, subtitleFontSize=11,
+            font=_FONT, subtitleFont=_FONT),
+    ).configure_view(stroke=None).configure_axis(
+        gridColor=GRID, domainColor=GRID, tickColor=GRID,
+        labelColor=MUTED, titleColor=INK, labelFont=_FONT, titleFont=_FONT)
+    return chart

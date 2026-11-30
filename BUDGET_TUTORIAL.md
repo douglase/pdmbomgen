@@ -112,6 +112,11 @@ vendor letter June 2026"). The export-control columns (Hardware,
 Technology, Software, …) pass straight through to the budget workbook
 for the review — plain text, write what the reviewer needs.
 
+**NOTE:** if your project uses the **Issue** column, paste each
+category's GitLab issue link there and leave **Due** alone — the
+pipeline fills in the date from the issue's due date automatically,
+and the dashboard draws a cumulative cost-over-time chart from it.
+
 ---
 
 ## Step 3c: The Uncertainty column — how sure are you?

@@ -42,7 +42,12 @@ dollars, any subset filled; values like `$12,000` parse. The
 `Uncertainty` column (for example `20%` or `+30%/-10%`, 1σ around Best
 as the median) drives the Monte Carlo cost-risk rollup: P50/P70 tiles,
 an S-curve, and variance-driver charts on the dashboard, plus a Monte
-Carlo sheet in the workbook. Uncosted specs and stale
+Carlo sheet in the workbook. The `Issue` and `Due` columns add the
+**spend timeline**: link each row to its GitLab procurement issue and
+CI polls the issue's due date into `Due` before every build
+(`scripts/sync_issue_dates.py`; set a `GITLAB_ISSUE_TOKEN` CI/CD
+variable with `read_api` for private projects), so the dashboard's
+cumulative cost-vs-time chart follows the issue board. Uncosted specs and stale
 rows warn (V16), so the dashboard's *Specs costed* tile tells you when
 the budget total is incomplete. Every other column passes through to the
 Budget sheet verbatim — this template ships the export-control review
