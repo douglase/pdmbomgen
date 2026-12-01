@@ -162,26 +162,40 @@ def timeline_chart(timeline: dict):
         point per spec with a tooltip (spec, due date, its Best, the
         running total), and — when some costed specs are undated — a
         dashed guide at dated + undated total so the gap is visible.
+        When the points carry a Monte Carlo envelope (D18: ``p16``/
+        ``p84`` of the simulated running total), a step-after ±1σ band
+        underlies the line and joins the tooltip.
     """
     alt = _alt()
+    env = all("p16" in p for p in timeline["points"])
     rows = [{"spec": p["spec"], "due": p["due"], "best": p["best"],
-             "cum": p["cum"]} for p in timeline["points"]]
+             "cum": p["cum"],
+             **({"p16": p["p16"], "p84": p["p84"]} if env else {})}
+            for p in timeline["points"]]
     data = alt.Data(values=rows)
     x = alt.X("due:T", title="Due date",
               axis=alt.Axis(format="%b %Y", labelAngle=0))
     y = alt.Y("cum:Q", title="Cumulative cost (Best)",
               axis=alt.Axis(format="$.3~s"))
+    layers = []
+    if env:
+        layers.append(alt.Chart(data).mark_area(
+            color=ACCENT, opacity=0.13, interpolate="step-after").encode(
+            x=x, y=alt.Y("p16:Q", title=None), y2="p84:Q"))
+    tips = [alt.Tooltip("spec:N", title="Spec"),
+            alt.Tooltip("due:T", title="Due", format="%Y-%m-%d"),
+            alt.Tooltip("best:Q", title="Best", format="$,.0f"),
+            alt.Tooltip("cum:Q", title="Cumulative", format="$,.0f")]
+    if env:
+        tips += [alt.Tooltip("p16:Q", title="P16", format="$,.0f"),
+                 alt.Tooltip("p84:Q", title="P84", format="$,.0f")]
     step = alt.Chart(data).mark_line(
         color=ACCENT, strokeWidth=2, interpolate="step-after").encode(
         x=x, y=y)
     pts = alt.Chart(data).mark_point(
         color=ACCENT, filled=True, size=55).encode(
-        x=x, y=y,
-        tooltip=[alt.Tooltip("spec:N", title="Spec"),
-                 alt.Tooltip("due:T", title="Due", format="%Y-%m-%d"),
-                 alt.Tooltip("best:Q", title="Best", format="$,.0f"),
-                 alt.Tooltip("cum:Q", title="Cumulative", format="$,.0f")])
-    layers = [step, pts]
+        x=x, y=y, tooltip=tips)
+    layers += [step, pts]
     total = rows[-1]["cum"] + timeline.get("undatedBest", 0.0)
     if timeline.get("undatedBest"):
         g = alt.Data(values=[{"cum": total}])
@@ -196,7 +210,9 @@ def timeline_chart(timeline: dict):
         width=460, height=300,
         title=alt.TitleParams(
             text="Cumulative cost vs time", anchor="start", color=INK,
-            subtitle="Best per spec, stepped at each GitLab-issue due date",
+            subtitle="Best per spec, stepped at each GitLab-issue due date"
+                     + (" · band: ±1σ of the simulated running total"
+                        if env else ""),
             subtitleColor=MUTED, fontSize=14, subtitleFontSize=11,
             font=_FONT, subtitleFont=_FONT),
     ).configure_view(stroke=None).configure_axis(

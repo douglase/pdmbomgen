@@ -1068,6 +1068,32 @@ def _render_timeline_chart(timeline: dict, warnings: list[str],
 DIFF_GREEN = "E2EFDA"  # light green fill for rows changed/added vs previous
 
 
+def _timeline_envelope(timeline: dict | None, res: dict, np) -> None:
+    """Attach the simulated uncertainty envelope to the spend timeline
+    (D18): P16/P50/P84 of the running total at each dated step, computed
+    from the simulation's own per-spec draw matrix. Reusing the same
+    correlated draws keeps the band exactly consistent with the total
+    S-curve (when every costed spec is dated, the last step's P16/P84
+    equal the total's) and consumes no new random numbers, so
+    reproducibility and the golden oracle are untouched. Undated specs
+    stay outside the band, as they are outside the Best step line. The
+    due dates themselves are treated as certain: the band is cost risk
+    accruing along the planned schedule, not schedule risk."""
+    x = res.get("spec_samples")
+    if x is None or not timeline:
+        return
+    col = {s["spec"]: j for j, s in enumerate(res["specs"])}
+    run = np.zeros(x.shape[0])
+    for p in timeline["points"]:
+        j = col.get(p["spec"])
+        # a dated spec outside the simulation can't happen today (every
+        # costed spec is a column, exact ones at sigma 0) — degrade to a
+        # constant shift rather than crash if that ever changes
+        run = run + (x[:, j] if j is not None else p["best"])
+        q = np.percentile(run, [16, 50, 84], method="linear")
+        p["p16"], p["p50"], p["p84"] = (float(v) for v in q)
+
+
 def _run_mc(rollup: dict, bcfg: dict, warnings: list[str],
             charts_dir: Path | None) -> tuple[dict | None, str]:
     """Monte Carlo cost-risk rollup (D15/D16): parse per-spec uncertainties,
@@ -1151,7 +1177,9 @@ def _run_mc(rollup: dict, bcfg: dict, warnings: list[str],
         return None, ""
 
     res = mc_mod.simulate(items, n=n, rho=rho, rng=seed)
+    _timeline_envelope(rollup.get("timeline"), res, np)
     res.pop("total_samples", None)
+    res.pop("spec_samples", None)
     for s, raw in zip(res["specs"], raws):
         s["uncertainty"] = raw
     over = [s for s in res["specs"] if s["clipped"] > 0.01]
@@ -1863,16 +1891,19 @@ if (MC) {
 }
 const TL = DATA.timeline;
 if (TL) {
+  const env = TL.points.length && TL.points[0].p16 != null;
   let h = `<div id="tlsec"><div class="mchead">Spend timeline</div>
-    <div class="muted mcnote">Cumulative Best in GitLab-issue due-date order.</div>`;
+    <div class="muted mcnote">Cumulative Best in GitLab-issue due-date order${
+      env ? "; the band and P16/P84 are the ±1σ envelope of the simulated running total (dates treated as certain)" : ""}.</div>`;
   if (TL.chart && window.vegaEmbed) h += `<div id="tl-chart"></div>`;
   h += `<table id="tltab"><thead><tr><th>Due</th><th>Spec</th><th>Best</th>
-    <th>Cumulative</th><th>Issue</th></tr></thead><tbody>`;
+    <th>Cumulative</th>${env ? "<th>P16</th><th>P84</th>" : ""}<th>Issue</th></tr></thead><tbody>`;
   for (const p of TL.points) {
     const iss = p.issue
       ? `<a href="${esc(p.issue)}" target="_blank" rel="noopener">${esc(p.issue.split("/").pop())}</a>` : "";
     h += `<tr><td>${esc(p.due)}</td><td>${esc(p.spec)}</td>
       <td class="num">${fmt$(p.best)}</td><td class="num">${fmt$(p.cum)}</td>
+      ${env ? `<td class="num">${fmt$(p.p16)}</td><td class="num">${fmt$(p.p84)}</td>` : ""}
       <td>${iss}</td></tr>`;
   }
   h += `</tbody></table>`;

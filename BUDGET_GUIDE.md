@@ -163,6 +163,20 @@ amount, running total and issue link, and an "undated but costed" note
 so unscheduled money can't hide. The chart also lands in
 `mc_charts/timeline.{vl.json,svg,png}`.
 
+When the Monte Carlo runs (`mc = true`), the step line gains a shaded
+**±1σ envelope**: at each due date, the 16th–84th percentile of the
+simulated running total, with P16/P84 columns in the table. The band
+reuses the simulation's own correlated draws, so where every costed
+spec is dated, the final step's percentiles match the total S-curve's
+exactly. Two things to read correctly:
+
+- The Best line can sit off-center in the band. The line sums per-spec
+  medians, and with asymmetric uncertainties the median of a sum is not
+  the sum of medians — the offset is accumulated skew, not an error.
+- The band is **cost risk on a fixed schedule**. Due dates are treated
+  as certain: it answers "what will the planned scope have cost by this
+  date," not "when might the money actually go out."
+
 ![Cumulative cost versus time for the FUVC mockup budget](docs/images/mc_timeline.png)
 
 ## Read the Monte Carlo

@@ -105,11 +105,14 @@ const costTip = g => {
 
 // headline: one hero figure, physics-result style, no boxes. The Monte
 // Carlo script upgrades it to median with stacked ±1-sigma when it ran.
-const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+// NOTE: the inlined vega bundle of MC builds is flat, so its top-level
+// declarations share this global scope — keep names here distinctive
+// (a bare "pl" collided with a vega-lite function and broke the charts)
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const hsum = [
-  pl(DATA.counts.specs, "spec"),
-  pl(DATA.counts.lines, "RFQ line item"),
-  pl(DATA.counts.totalQty, "part"),
+  plural(DATA.counts.specs, "spec"),
+  plural(DATA.counts.lines, "RFQ line item"),
+  plural(DATA.counts.totalQty, "part"),
 ];
 if (DATA.counts.unassignedLines)
   hsum.push(`<span class="warnt">${DATA.counts.unassignedLines} unassigned</span>`);
