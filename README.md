@@ -133,10 +133,16 @@ _Both CI configurations compile and deploy the reports on every push._
 Both run the tests, call [`scripts/build_pages.sh`](scripts/build_pages.sh), and publish the example BOM by default;
 point `BOM_INPUT` and `BOM_CONFIG` at your own export.
 Step-by-step instructions: [`PAGES_SETUP.md`](PAGES_SETUP.md).
-The same build renders this documentation as a Sphinx site
+The same build renders this documentation twice on the published site:
+as a Sphinx site
 (in the [UASAL Development Guide](https://uasal.github.io/uasal_development_guide/)'s theme and configuration,
 with Edit on GitHub buttons)
-under `/docs/` of the published site — see [`docs/`](docs/).
+under `/docs/` — see [`docs/`](docs/) —
+and as a [docsify](https://docsify.js.org/) site under `/guide/`
+(fully self-contained, vendored assets, no CDN — see [`docsify/`](docsify/)),
+whose landing page links every compiled example,
+including the [Carruthers FUVC mockup](examples/carruthers/) built under
+`/examples/carruthers/`.
 
 ### Command-line reference
 

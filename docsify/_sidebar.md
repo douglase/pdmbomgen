@@ -1,0 +1,17 @@
+- [Home](/)
+- Using pdmbomgen
+  - [README](README.md)
+  - [Budget guide](BUDGET_GUIDE.md)
+  - [Budget tutorial (for administrators)](BUDGET_TUTORIAL.md)
+  - [Pages setup](PAGES_SETUP.md)
+- Plans and design
+  - [Budget plan](BUDGET_PLAN.md)
+  - [Materials plan](MATERIALS_DB_PLAN.md)
+  - [Design document](BOMGEN_DESIGN.md)
+  - [License notes](LICENSE-NOTES.md)
+- Live examples
+  - [Enterprise demo BOM](../index.html ':ignore')
+  - [Enterprise dashboard](../dashboard.html ':ignore')
+  - [Carruthers FUVC BOM](../examples/carruthers/index.html ':ignore')
+  - [Carruthers FUVC dashboard](../examples/carruthers/dashboard.html ':ignore')
+- [Sphinx edition](../docs/ ':ignore')

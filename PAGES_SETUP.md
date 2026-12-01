@@ -14,8 +14,17 @@ deploys them together:
 ```
 _site/  (GitHub)  or  public/  (GitLab)
 ├── index.html                   # the interactive BOM page
-└── <input-stem>_BOM.xlsx        # the Excel BOM, linked by the button
+├── <input-stem>_BOM.xlsx        # the Excel BOM, linked by the button
+├── docs/                        # this documentation as a Sphinx site
+├── guide/                       # the same docs as a docsify site
+│                                #   (scripts/build_docsify.sh; its landing
+│                                #   page links every compiled example)
+└── examples/carruthers/         # the compiled Carruthers FUVC example
 ```
+
+The `docs/`, `guide/`, and `examples/carruthers/` entries are extra
+steps in this repository's own CI files; a downstream BOM repository
+that only calls `build_pages.sh` publishes just the page and workbook.
 
 The download button is a plain relative link to the file next to the
 page, so the same page works on GitHub Pages, GitLab Pages, a file share,
