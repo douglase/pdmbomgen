@@ -419,3 +419,73 @@ def test_example_data_pinned_stats():
     t = mc.simulate(items, n=100_000, rho=0.3, rng=0)["total"]
     np.testing.assert_allclose(t["p50"], 36933.42, atol=0.01)
     np.testing.assert_allclose(t["p70"], 41548.94, atol=0.01)
+
+
+# ------------------------------------------------------ WBS Sankey (D19)
+
+def test_sankey_per_spec_lanes_without_wbs_column(tmp_path):
+    """No WBS column -> one lane per costed spec, baselines are the Best
+    values, and each lane's 2-sigma sits above its Best."""
+    pytest.importorskip("numpy")
+    page = _mc_build(tmp_path, COSTS_MC, argv_extra=("--mc",))
+    sk = _dash_data(page)["mc"]["sankey"]
+    assert sk["grouped"] is False
+    assert [r["wbs"] for r in sk["lanes"]] == \
+        ["SPEC-WELD-001", "SPEC-MACH-002"]   # descending Best
+    assert [r["best"] for r in sk["lanes"]] == [18500.0, 12000.0]  # Best = ROM
+    for r in sk["lanes"]:
+        assert r["p977"] > r["best"]
+    assert sk["totalBest"] == 30500.0
+    assert sk["lanesP977"] == pytest.approx(sum(r["p977"]
+                                                for r in sk["lanes"]))
+    # marginal quantiles don't add: the stacked 2-sigma column exceeds
+    # the correlated total's 97.7th percentile under rho < 1
+    assert sk["lanesP977"] > sk["totalP977"]
+
+
+def test_sankey_wbs_column_groups_lanes(tmp_path):
+    """A WBS column merges specs into one lane whose draws are summed
+    before taking the percentile — within-lane correlation is exact, so
+    the group 2-sigma is below the sum of its members' 2-sigmas."""
+    pytest.importorskip("numpy")
+    costs = ("Spec,WAG,Uncertainty,WBS\n"
+             "SPEC-WELD-001,25000,+30%/-10%,1.0 Structure\n"
+             "SPEC-MACH-002,12000,20%,1.0 Structure\n")
+    page = _mc_build(tmp_path, costs, argv_extra=("--mc",))
+    d = _dash_data(page)
+    sk = d["mc"]["sankey"]
+    assert sk["grouped"] is True
+    assert len(sk["lanes"]) == 1
+    lane = sk["lanes"][0]
+    assert lane["wbs"] == "1.0 Structure" and lane["specs"] == 2
+    assert lane["best"] == 37000.0   # WAG-only table: Best = WAG
+    # one lane holding every spec: its sum IS the total
+    assert lane["p977"] == pytest.approx(sk["totalP977"], rel=1e-9)
+    # blank WBS cells fall back to per-spec lanes
+    costs2 = costs.replace(",1.0 Structure\n", ",\n", 1)
+    page2 = _mc_build(tmp_path, costs2, argv_extra=("--mc",))
+    lanes2 = _dash_data(page2)["mc"]["sankey"]["lanes"]
+    assert sorted(r["wbs"] for r in lanes2) == \
+        ["1.0 Structure", "SPEC-WELD-001"]
+
+
+def test_sankey_chart_and_exports(tmp_path):
+    """The sankey chart joins the chart set: ribbons as an area layer
+    with per-lane detail, direct labels, and the mc_charts exports."""
+    pytest.importorskip("numpy")
+    pytest.importorskip("altair")
+    pytest.importorskip("vl_convert")
+    page = _mc_build(tmp_path, COSTS_MC, argv_extra=("--mc",))
+    spec = _dash_data(page)["mc"]["charts"]["sankey"]
+    marks = [(l.get("mark") or {}).get("type") for l in spec["layer"]]
+    assert marks.count("area") == 1 and marks.count("text") == 4
+    assert "mc-sankey" in page
+    for ext in ("vl.json", "svg", "png"):
+        assert (tmp_path / "mc_charts" / f"sankey.{ext}").exists()
+
+
+def test_no_mc_no_sankey(tmp_path):
+    """Feature off -> no sankey block anywhere (the mc block itself is
+    absent; this documents that the sankey rides inside it)."""
+    page = _mc_build(tmp_path, COSTS_MC)
+    assert "mc" not in _dash_data(page)

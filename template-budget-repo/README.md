@@ -41,8 +41,9 @@ instead of silently rotting.
 dollars, any subset filled; values like `$12,000` parse. The
 `Uncertainty` column (for example `20%` or `+30%/-10%`, 1σ around Best
 as the median) drives the Monte Carlo cost-risk rollup: P50/P70 tiles,
-an S-curve, and variance-driver charts on the dashboard, plus a Monte
-Carlo sheet in the workbook. The `Issue` and `Due` columns add the
+an S-curve, variance-driver charts, and — with the `WBS` column
+grouping specs into WBS elements — a baseline→2σ cost-growth Sankey on
+the dashboard, plus a Monte Carlo sheet in the workbook. The `Issue` and `Due` columns add the
 **spend timeline**: link each row to its GitLab procurement issue and
 CI polls the issue's due date into `Due` before every build
 (`scripts/sync_issue_dates.py`; set a `GITLAB_ISSUE_TOKEN` CI/CD
