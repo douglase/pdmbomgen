@@ -190,8 +190,9 @@ number, when, and why — something a shared spreadsheet never tells you.
 
 Three places tell you whether the budget is healthy:
 
-- **The tiles** at the top: *Budget (Best)* is the headline total;
-  *Specs costed 3/4* means one category still has no cost row.
+- **The headline number** at the top is the budget total;
+  *3/4 specs costed* in the line under it means one category
+  still has no cost row.
 - **The yellow warning box** lists anything the site couldn't use —
   each message names the row and what to do
   (e.g. "V16: spec has no entry in the costs file").

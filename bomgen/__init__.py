@@ -1703,7 +1703,7 @@ def _historical_html(label: str, current_href: str) -> str:
         "<style>body{background:#fdf3d0}#controls{background:#fdf3d0}"
         "header{border-bottom-color:#b98900}</style>"
         '<div id="histbar" style="background:#f5d76e;color:#4a3a00;'
-        "padding:8px 22px;font-weight:600;border-bottom:2px solid #b98900\">"
+        'padding:8px 22px;font-weight:600">'
         f"&#9888; Historical version {html.escape(label)} — "
         f'<a href="{html.escape(current_href, quote=True)}" '
         'style="color:#4a3a00">view current</a></div>')
@@ -1819,17 +1819,15 @@ _MC_JS = r"""
 const MC = DATA.mc;
 if (MC) {
   const t = MC.total, s = MC.settings;
-  const sig = `${fmt$(t.p50)} +${fmt$(t.p84 - t.p50)}/−${fmt$(t.p50 - t.p16)}`;
-  const tiles = document.getElementById("tiles");
-  const mk = (v, l, wide) => {
-    const d = document.createElement("div");
-    d.className = "tile mctile" + (wide ? " mcwide" : "");
-    d.innerHTML = `<div class="v">${v}</div><div class="l">${l}</div>`;
-    return d;
-  };
-  tiles.prepend(mk(sig, "Median +σ/−σ", true));
-  tiles.prepend(mk(fmt$(t.p70), "P70 (NASA budget level)"));
-  tiles.prepend(mk(fmt$(t.p50), "P50"));
+  // upgrade the hero figure to a physics-style result: the median with
+  // the +1-sigma / -1-sigma distances stacked super/subscript, unboxed
+  const n$ = v => Number(v).toLocaleString(undefined, {maximumFractionDigits: 0});
+  document.getElementById("herov").innerHTML =
+    `${fmt$(t.p50)}<span class="pm"><span>+${n$(t.p84 - t.p50)}</span><span>−${n$(t.p50 - t.p16)}</span></span>`;
+  document.getElementById("herol").textContent =
+    "median total cost ±1σ (16th–84th percentile)";
+  document.querySelector("#hero .hsum").insertAdjacentHTML("afterbegin",
+    `${fmt$(t.p70)} at P70 (NASA budget level) · `);
 
   const charts = MC.charts && window.vegaEmbed;
   let h = `<div id="mcsec"><div class="mchead">Monte Carlo cost risk
@@ -1889,14 +1887,12 @@ if (TL) {
 """
 
 _MC_CSS = """
-#mcsec,#tlsec{margin:14px 22px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:8px}
+#mcsec,#tlsec{margin:26px 22px 14px}
 #mcsec .mchead,#tlsec .mchead{font-weight:600;font-size:15px;margin-bottom:2px}
 #mcsec .mcnote,#tlsec .mcnote{margin:2px 0 8px}
 #mcsec .mccharts{display:flex;flex-wrap:wrap;gap:18px;margin:10px 0}
 #mctab,#tltab{font-size:12.5px;margin-top:6px}
 #mctab tr.mctotal td{font-weight:600;border-top:2px solid var(--line)}
-#tiles .tile.mcwide .v{font-size:15px;line-height:2}
-#tiles .tile.mctile .l{text-transform:none}
 """
 
 
@@ -1905,9 +1901,9 @@ def _mc_section_html(rollup: dict, bundle: str) -> str:
     or the spend timeline exists (so a plain dashboard is unchanged, byte
     for byte, apart from timestamps). Holds the styles, the offline
     vega/vega-lite/vega-embed bundle (D16 — about 0.9 MB, the price of a
-    self-contained page with no CDN), and the script that prepends the
-    P50/P70/±sigma tiles, renders the charts, and always writes the
-    accessible tables."""
+    self-contained page with no CDN), and the script that upgrades the
+    hero figure to median ±1-sigma, renders the charts, and always
+    writes the accessible tables."""
     mc = rollup.get("mc")
     tl = rollup.get("timeline")
     if not mc and not tl:

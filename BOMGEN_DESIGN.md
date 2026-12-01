@@ -392,9 +392,10 @@ Two outputs, both optional and off unless requested:
   costs file, since every build regenerates it. Spec-document hyperlinks
   via `[links].spec_url_template` (`{spec}`).
 - **Dashboard** (`bomgen/dashboard.html`, same self-contained packaging as
-  the BOM page): stat tiles (specs / line items / total qty / unassigned —
-  plus **Budget (Best)** and **Specs costed** when a costs table is in
-  play), one collapsible group per spec with a single-hue quantity bar and
+  the BOM page): one unboxed hero figure (Budget Best, or the MC median
+  with stacked ±1σ, physics-result style) over a one-line muted summary
+  (specs / line items / total qty / unassigned / specs costed / P70),
+  one collapsible group per spec with a single-hue quantity bar and
   a **Cost (Best)** column (WAG/ROM/Quote detail in the tooltip; uncosted
   specs flagged), live filter, the shared yellow warning banner, and
   relative sibling links to the budget workbook and the BOM page (same
@@ -450,8 +451,8 @@ Smart's 63% "robust default", ICEAA 2014). Sampling order is normative
 for reproducibility (`default_rng(seed)`, then `c = standard_normal(n)`,
 then `e = standard_normal((n, k))`); the seed is fixed (default 0) so CI
 rebuilds bit-reproduce, and `tests/reference_uncertainty_mc.py` is the
-vendored golden oracle. Outputs: P50/**P70 (NASA budgeting confidence
-level)**/P84 tiles and both charts on the dashboard (offline vega-embed
+vendored golden oracle. Outputs: the median-±1σ hero figure with **P70
+(NASA budgeting confidence level)** and both charts on the dashboard (offline vega-embed
 bundle inlined only when MC runs, ≈0.9 MB), a static **Monte Carlo**
 workbook sheet (the D11 formulas exception does not extend to it), and
 `mc_charts/{scurve,drivers}.{vl.json,svg,png}`. numpy missing → V20;

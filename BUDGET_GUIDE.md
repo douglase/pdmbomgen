@@ -52,7 +52,7 @@ How assignment works:
   Assign a weldment assembly one row and every piece part under it is covered —
   you don't list them individually.
   A few rows can cover hundreds of parts:
-  start with the big quoted assemblies and watch the dashboard's *Unassigned parts* tile drop.
+  start with the big quoted assemblies and watch the dashboard's *unassigned* count drop.
 - **Matching is by filename** against the export's `Number` column,
   ignoring case and extra whitespace.
   Ex.) `NCC-FA004.SLDASM`.
@@ -178,7 +178,8 @@ Negative draws clip at $0 (warning V19 when that distorts a spec).
 The seed is fixed, so CI builds reproduce exactly.
 
 - **P50** — the median total; a budget at P50 overruns half the time.
-- **P70** — NASA's budgeting confidence level; the headline number.
+- **P70** — NASA's budgeting confidence level; first in the summary line
+  under the headline.
 - **P84 / P16** — the ±1σ band, quoted astronomy-style:
   `$249,322 +$97,359/−$64,867`.
 - **The S-curve** — cost vs confidence, P1 through P99; the dashed guide
@@ -196,7 +197,9 @@ instrument Apollo 16 operated on the lunar surface in 1972
 (illustrative numbers, real pipeline: BOM export, specs table, costs
 table with every uncertainty form, and configuration).
 
-The dashboard gains the P50/P70/±σ tiles, both charts
+The dashboard's headline becomes the median with its +σ/−σ distances
+stacked beside it, physics-result style, with P70 in the summary line
+underneath; it also gains both charts
 (rendered offline — the page stays self-contained, about 0.9 MB larger),
 and the same numbers as an accessible table;
 the workbook gains a static **Monte Carlo** sheet
@@ -216,9 +219,10 @@ _One interactive page for reading, one workbook for costing._
 
 **Dashboard** (`--dashboard`, published as `dashboard.html`):
 
-- Summary tiles: Specs, **Budget (Best)**, **Specs costed n/m**, RFQ line items,
-  total part quantity, unassigned parts,
-  and — on diffed builds — changed vs previous.
+- A single headline figure — **Budget (Best)**, or the Monte Carlo
+  median ±1σ when `mc` is on — over a one-line summary:
+  specs, RFQ line items, total part quantity, unassigned parts,
+  specs costed n/m, and — on diffed builds — changed vs previous.
 - One collapsible group per spec, with Cost (Best) on the row.
   WAG/ROM/Quote, the note, and the passthrough fields appear in the hover tooltip.
   When `[links].spec_url_template` is set, each group links its controlled document ("spec doc ↗");
