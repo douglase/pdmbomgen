@@ -20,16 +20,17 @@ header .meta{color:var(--muted);font-size:12.5px;margin-top:4px}
 #prov dd{margin:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;overflow-wrap:anywhere}
 button,a.btn{padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:12.5px;cursor:pointer;color:inherit;text-decoration:none;display:inline-block}
 button:hover,a.btn:hover{border-color:var(--accent);color:var(--accent)}
-#warnbox,#orphanbox{margin:10px 22px;padding:10px 14px;background:var(--hit);border:1px solid #e3b341;border-left:5px solid #b98900;border-radius:6px;color:#6b4a00;font-size:13px}
+#warnbox,#orphanbox{margin:10px 22px;padding:10px 14px;background:var(--hit);border-radius:6px;color:#6b4a00;font-size:13px}
 #warnbox ul,#orphanbox ul{margin:6px 0 0;padding-left:20px}
 #warnbox li,#orphanbox li{margin:2px 0}
-#orphanbox{border-left-color:#1a4d7c;border-color:#9db8d0;background:#eef3f8;color:#1f3a52}
+#orphanbox{background:#eef3f8;color:#1f3a52}
 #orphanbox span{color:#51708c;font-size:11.5px}
-#tiles{display:flex;flex-wrap:wrap;gap:12px;padding:14px 22px 4px}
-.tile{flex:1 1 150px;max-width:230px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 14px}
-.tile .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
-.tile .l{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em;margin-top:2px}
-.tile.warn .v{color:#8a5a00}
+#hero{padding:18px 22px 6px}
+#hero .hv{font-size:48px;font-weight:650;line-height:1.05;letter-spacing:-.01em}
+#hero .hv .pm{display:inline-flex;flex-direction:column;justify-content:center;vertical-align:middle;margin:-6px 0 0 7px;font-size:16px;font-weight:600;line-height:1.35;color:#55504a;letter-spacing:0}
+#hero .hl{color:var(--muted);font-size:13px;margin-top:2px}
+#hero .hsum{color:var(--muted);font-size:12.5px;margin-top:8px}
+#hero .hsum .warnt{color:#8a5a00;font-weight:600}
 #controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 22px;position:sticky;top:0;background:#fbfaf7;border-bottom:1px solid var(--line);z-index:2}
 #controls input{flex:1 1 220px;max-width:340px;padding:6px 9px;border:1px solid var(--line);border-radius:6px;font-size:13px}
 table{border-collapse:collapse;width:100%;font-size:13px}
@@ -64,7 +65,7 @@ __HISTORICAL__
 </header>
 __WARNBOX__
 __ORPHANS__
-<div id="tiles"></div>
+<div id="hero"></div>
 <div id="controls">
   <input id="q" type="search" placeholder="Filter parts / specs…">
   <button data-x="all">Expand all</button>
@@ -102,22 +103,23 @@ const costTip = g => {
   return parts.join(" · ");
 };
 
-// stat tiles
-const tiles = [
-  {v: DATA.counts.specs, l: "Specs"},
-  {v: DATA.counts.lines, l: "RFQ line items"},
-  {v: DATA.counts.totalQty, l: "Total part qty"},
-  {v: DATA.counts.unassignedLines, l: "Unassigned parts", warn: DATA.counts.unassignedLines > 0},
+// headline: one hero figure, physics-result style, no boxes. The Monte
+// Carlo script upgrades it to median with stacked ±1-sigma when it ran.
+const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const hsum = [
+  pl(DATA.counts.specs, "spec"),
+  pl(DATA.counts.lines, "RFQ line item"),
+  pl(DATA.counts.totalQty, "part"),
 ];
-if (COSTED) {
-  tiles.splice(1, 0,
-    {v: fmt$(DATA.counts.totalBest), l: "Budget (Best)"},
-    {v: `${DATA.counts.costedSpecs}/${DATA.counts.specs}`, l: "Specs costed",
-     warn: DATA.counts.costedSpecs < DATA.counts.specs});
-}
-if (DATA.diffed) tiles.push({v: DATA.counts.changed, l: "Changed vs previous"});
-document.getElementById("tiles").innerHTML = tiles.map(t =>
-  `<div class="tile${t.warn ? " warn" : ""}"><div class="v">${t.v}</div><div class="l">${t.l}</div></div>`).join("");
+if (DATA.counts.unassignedLines)
+  hsum.push(`<span class="warnt">${DATA.counts.unassignedLines} unassigned</span>`);
+if (COSTED && DATA.counts.costedSpecs < DATA.counts.specs)
+  hsum.push(`<span class="warnt">${DATA.counts.costedSpecs}/${DATA.counts.specs} specs costed</span>`);
+if (DATA.diffed) hsum.push(`${DATA.counts.changed} changed vs previous`);
+document.getElementById("hero").innerHTML =
+  `<div class="hv" id="herov">${COSTED ? fmt$(DATA.counts.totalBest) : DATA.counts.totalQty}</div>
+   <div class="hl" id="herol">${COSTED ? "hardware budget, best estimate" : "total part quantity"}</div>
+   <div class="hsum">${hsum.join(" · ")}</div>`;
 
 const tb = document.getElementById("tb");
 function render() {
