@@ -163,7 +163,49 @@ amount, running total and issue link, and an "undated but costed" note
 so unscheduled money can't hide. The chart also lands in
 `mc_charts/timeline.{vl.json,svg,png}`.
 
+When the Monte Carlo runs (`mc = true`), the step line gains a shaded
+**±1σ envelope**: at each due date, the 16th–84th percentile of the
+simulated running total, with P16/P84 columns in the table. The band
+reuses the simulation's own correlated draws, so where every costed
+spec is dated, the final step's percentiles match the total S-curve's
+exactly. Two things to read correctly:
+
+- The Best line can sit off-center in the band. The line sums per-spec
+  medians, and with asymmetric uncertainties the median of a sum is not
+  the sum of medians — the offset is accumulated skew, not an error.
+- The band is **cost risk on a fixed schedule**. Due dates are treated
+  as certain: it answers "what will the planned scope have cost by this
+  date," not "when might the money actually go out."
+
 ![Cumulative cost versus time for the FUVC mockup budget](docs/images/mc_timeline.png)
+
+## Step 2d: Group by WBS (optional)
+_One column turns per-spec lanes into WBS elements._
+
+Add a **WBS** column to costs.csv (rename it with
+`[budget].wbs_column`) and give each spec its WBS element:
+
+```text
+Spec,WBS,WAG,Uncertainty
+RFQ-OPTICS-001,1.1 Sensor,85000,+40%/-15%
+RFQ-DETECTOR-001,1.1 Sensor,120000,+75%/-40%
+RFQ-MECH-001,1.2 Structures & Mechanisms,18500,10%
+```
+
+With the Monte Carlo on, the dashboard adds a **cost-growth Sankey**:
+each lane is one WBS element, its left edge the baseline (Best) cost
+and its right edge its own 2σ (97.7th-percentile) cost, so risk growth
+reads as the lane widening. A lane's 2σ comes from the percentile of
+its specs' **summed draws** — within-lane correlation and $0 clipping
+are exact, not added in quadrature. Blank WBS cells (or no column at
+all) leave those specs as their own lanes.
+
+NOTE: the right-hand column totals *more* than the correlated total's
+2σ (the subtitle prints both). That's not a bug: holding every element
+at its own 97.7th percentile is more conservative than holding the
+total at its 97.7th percentile, because quantiles don't add.
+
+![Baseline to 2-sigma cost growth by WBS element for the FUVC mockup budget](docs/images/mc_sankey.png)
 
 ## Read the Monte Carlo
 _What the simulation adds to the dashboard and workbook._
@@ -186,6 +228,8 @@ The seed is fixed, so CI builds reproduce exactly.
   marks P70 and the vertical rule marks the point estimate (Σ Best).
 - **Variance drivers** — each spec's share of the total variance
   (they sum to 100%): where reducing uncertainty buys the most.
+- **The WBS Sankey** — baseline → 2σ cost per WBS element
+  (see [Step 2d](#step-2d-group-by-wbs-optional)).
 
 ![Total cost S-curve for the FUVC mockup budget](docs/images/mc_scurve.png)
 ![Cost-risk drivers for the FUVC mockup budget](docs/images/mc_drivers.png)

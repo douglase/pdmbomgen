@@ -162,26 +162,40 @@ def timeline_chart(timeline: dict):
         point per spec with a tooltip (spec, due date, its Best, the
         running total), and — when some costed specs are undated — a
         dashed guide at dated + undated total so the gap is visible.
+        When the points carry a Monte Carlo envelope (D18: ``p16``/
+        ``p84`` of the simulated running total), a step-after ±1σ band
+        underlies the line and joins the tooltip.
     """
     alt = _alt()
+    env = all("p16" in p for p in timeline["points"])
     rows = [{"spec": p["spec"], "due": p["due"], "best": p["best"],
-             "cum": p["cum"]} for p in timeline["points"]]
+             "cum": p["cum"],
+             **({"p16": p["p16"], "p84": p["p84"]} if env else {})}
+            for p in timeline["points"]]
     data = alt.Data(values=rows)
     x = alt.X("due:T", title="Due date",
               axis=alt.Axis(format="%b %Y", labelAngle=0))
     y = alt.Y("cum:Q", title="Cumulative cost (Best)",
               axis=alt.Axis(format="$.3~s"))
+    layers = []
+    if env:
+        layers.append(alt.Chart(data).mark_area(
+            color=ACCENT, opacity=0.13, interpolate="step-after").encode(
+            x=x, y=alt.Y("p16:Q", title=None), y2="p84:Q"))
+    tips = [alt.Tooltip("spec:N", title="Spec"),
+            alt.Tooltip("due:T", title="Due", format="%Y-%m-%d"),
+            alt.Tooltip("best:Q", title="Best", format="$,.0f"),
+            alt.Tooltip("cum:Q", title="Cumulative", format="$,.0f")]
+    if env:
+        tips += [alt.Tooltip("p16:Q", title="P16", format="$,.0f"),
+                 alt.Tooltip("p84:Q", title="P84", format="$,.0f")]
     step = alt.Chart(data).mark_line(
         color=ACCENT, strokeWidth=2, interpolate="step-after").encode(
         x=x, y=y)
     pts = alt.Chart(data).mark_point(
         color=ACCENT, filled=True, size=55).encode(
-        x=x, y=y,
-        tooltip=[alt.Tooltip("spec:N", title="Spec"),
-                 alt.Tooltip("due:T", title="Due", format="%Y-%m-%d"),
-                 alt.Tooltip("best:Q", title="Best", format="$,.0f"),
-                 alt.Tooltip("cum:Q", title="Cumulative", format="$,.0f")])
-    layers = [step, pts]
+        x=x, y=y, tooltip=tips)
+    layers += [step, pts]
     total = rows[-1]["cum"] + timeline.get("undatedBest", 0.0)
     if timeline.get("undatedBest"):
         g = alt.Data(values=[{"cum": total}])
@@ -196,10 +210,100 @@ def timeline_chart(timeline: dict):
         width=460, height=300,
         title=alt.TitleParams(
             text="Cumulative cost vs time", anchor="start", color=INK,
-            subtitle="Best per spec, stepped at each GitLab-issue due date",
+            subtitle="Best per spec, stepped at each GitLab-issue due date"
+                     + (" · band: ±1σ of the simulated running total"
+                        if env else ""),
             subtitleColor=MUTED, fontSize=14, subtitleFontSize=11,
             font=_FONT, subtitleFont=_FONT),
     ).configure_view(stroke=None).configure_axis(
         gridColor=GRID, domainColor=GRID, tickColor=GRID,
         labelColor=MUTED, titleColor=INK, labelFont=_FONT, titleFont=_FONT)
+    return chart
+
+
+def sankey_chart(mc: dict):
+    """Baseline → 2σ cost projection by WBS element (D19), drawn as a
+    two-column Sankey: the left edge of each lane is the element's
+    baseline (Best) cost, the right edge its 2σ (97.7th-percentile)
+    cost, so risk growth reads as the lane widening.
+
+    Parameters
+    ----------
+    mc : dict
+        The MC block with its ``sankey`` sub-dict (``lanes`` of
+        ``{wbs, best, p977}`` in descending-Best order, plus the three
+        totals; see ``_wbs_sankey``).
+
+    Returns
+    -------
+    altair.Chart
+        Smooth-eased ribbons in the single accent hue, separated by
+        surface gaps, direct-labeled on both sides (element + Best on
+        the left, 2σ dollars on the right), with column totals above
+        and a subtitle noting that lane 2σ values don't sum to the
+        correlated total's 2σ.
+    """
+    alt = _alt()
+    sk = mc["sankey"]
+    lanes = sk["lanes"]
+    gap = 0.025 * max(sk["lanesP977"], 1.0)   # surface gap between lanes
+    steps = 24
+    rows, lbl_l, lbl_r = [], [], []
+    yl = yr = 0.0
+    # stack upward smallest-first so the largest lane reads at the top
+    for r in reversed(lanes):
+        l0, l1 = yl, yl + r["best"]
+        r0, r1 = yr, yr + r["p977"]
+        for i in range(steps + 1):
+            t = i / steps
+            e = t * t * (3 - 2 * t)   # smoothstep easing
+            rows.append({"wbs": r["wbs"], "x": t,
+                         "y0": l0 + (r0 - l0) * e,
+                         "y1": l1 + (r1 - l1) * e})
+        lbl_l.append({"x": 0.0, "y": (l0 + l1) / 2,
+                      "t": f"{r['wbs']}  ${r['best']:,.0f}"})
+        lbl_r.append({"x": 1.0, "y": (r0 + r1) / 2,
+                      "t": f"${r['p977']:,.0f}"})
+        yl, yr = l1 + gap, r1 + gap
+    top = max(yl, yr) - gap
+    head_l = [{"x": 0.0, "y": top + 3.0 * gap,
+               "t": f"Baseline Σ ${sk['totalBest']:,.0f}"}]
+    head_r = [{"x": 1.0, "y": top + 3.0 * gap,
+               "t": f"2σ Σ ${sk['lanesP977']:,.0f}"}]
+    # one shared coordinate system for every layer: x 0..1 is the ribbon
+    # span, the margins hold the direct labels; y is dollars (hidden)
+    xsc = alt.Scale(domain=[-0.55, 1.4])
+    ysc = alt.Scale(domain=[-1.5 * gap, top + 5 * gap])
+    ribbons = alt.Chart(alt.Data(values=rows)).mark_area(
+        color=ACCENT, opacity=0.82, interpolate="monotone").encode(
+        x=alt.X("x:Q", axis=None, scale=xsc),
+        y=alt.Y("y0:Q", axis=None, scale=ysc), y2="y1:Q", detail="wbs:N",
+        tooltip=[alt.Tooltip("wbs:N", title="WBS element")])
+    txt = dict(font=_FONT, fontSize=11)
+
+    def _text(values, align, dx, **kw):
+        return alt.Chart(alt.Data(values=values)).mark_text(
+            align=align, dx=dx, **txt, **kw).encode(
+            x=alt.X("x:Q", axis=None, scale=xsc),
+            y=alt.Y("y:Q", axis=None, scale=ysc), text="t:N")
+
+    unit = "WBS element" if sk.get("grouped") else "spec"
+    chart = alt.layer(
+        ribbons,
+        _text(lbl_l, "right", -6, color=INK),
+        _text(lbl_r, "left", 6, color=INK),
+        _text(head_l, "right", -6, color=MUTED, fontWeight=600),
+        _text(head_r, "left", 6, color=MUTED, fontWeight=600),
+    ).properties(
+        width=470, height=320,
+        title=alt.TitleParams(
+            text="Cost growth to 2σ by WBS element", anchor="start",
+            color=INK,
+            subtitle=[f"lane: one {unit}, Best (left) → its own 2σ, "
+                      "97.7th pct (right) · " + _provenance(mc),
+                      "lane 2σ values exceed the correlated total's 2σ "
+                      f"(${sk['totalP977']:,.0f}): quantiles don't add"],
+            subtitleColor=MUTED, fontSize=14, subtitleFontSize=11,
+            font=_FONT, subtitleFont=_FONT),
+    ).configure_view(stroke=None)
     return chart

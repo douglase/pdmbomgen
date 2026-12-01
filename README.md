@@ -111,7 +111,8 @@ _Each feature is off until configured; each links its own guide._
   then publish the rollup with `--budget --dashboard`.
   An `Uncertainty` column (`20%`, `+30%/-10%` — 1σ around Best as the
   median) adds a **Monte Carlo cost-risk rollup** with `--mc`: a
-  median-±1σ headline with P70, an S-curve, and variance-driver charts
+  median-±1σ headline with P70, an S-curve, variance-driver charts, and
+  a baseline→2σ Sankey by WBS element (optional `WBS` column)
   (`pip install "pdmbomgen[mc]"`).
   Worked examples: [`BUDGET_GUIDE.md`](BUDGET_GUIDE.md); rollout plan: [`BUDGET_PLAN.md`](BUDGET_PLAN.md).
 - **Change highlighting and history** — `--diff-against PREV.csv` highlights changed and added rows green in every output;

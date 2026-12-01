@@ -163,8 +163,11 @@ def simulate(items: list[dict], n: int = 100_000, rho: float = 0.3,
         ``specs``: the same percentiles per spec plus ``share`` (its
         share of var(total): cov(x_j, total)/var(total), summing to 1)
         and ``clipped`` (fraction of draws clipped at 0).
-        ``total_samples``: the raw total ndarray (callers strip it
-        before serializing).
+        ``total_samples``: the raw total ndarray, and ``spec_samples``:
+        the raw ``(n, k)`` draw matrix (column ``j`` belongs to
+        ``items[j]``), kept so callers can form partial sums — e.g. the
+        spend-timeline envelope — from the same correlated draws
+        (callers strip both before serializing).
 
     Raises
     ------
@@ -224,4 +227,5 @@ def simulate(items: list[dict], n: int = 100_000, rho: float = 0.3,
     out = stats(total)
     out["scurve"] = [{"p": int(p), "cost": float(v)}
                      for p, v in zip(scurve_p, scurve_v)]
-    return {"total": out, "specs": specs_out, "total_samples": total}
+    return {"total": out, "specs": specs_out, "total_samples": total,
+            "spec_samples": x}

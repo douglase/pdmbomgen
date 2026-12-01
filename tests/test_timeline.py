@@ -196,3 +196,83 @@ def test_sync_without_issue_column_is_noop(tmp_path):
     before = p.read_text(encoding="utf-8")
     assert sync_issue_dates.sync(str(p)) == 0
     assert p.read_text(encoding="utf-8") == before
+
+
+# --------------------------------------------- MC uncertainty envelope (D18)
+
+ENV_COSTS = ("Spec,WAG,Uncertainty,Due\n"
+             "SPEC-WELD-001,20000,20%,2026-03-01\n"
+             "SPEC-MACH-002,5000,+30%/-10%,2026-01-15\n"
+             "SPEC-HDWE-003,1000,10%,2026-05-01\n")
+
+
+def test_envelope_matches_total_when_all_dated(tmp_path):
+    """Every costed spec dated -> the last step's percentiles equal the
+    total S-curve's (same correlated draws, only the summation order can
+    differ in float rounding)."""
+    pytest.importorskip("numpy")
+    page = _build(tmp_path, ENV_COSTS, argv_extra=("--mc",))
+    d = _data(page)
+    pts = d["timeline"]["points"]
+    assert [sorted(k for k in p if k.startswith("p")) for p in pts] == \
+        [["p16", "p50", "p84"]] * 3
+    for key in ("p16", "p50", "p84"):
+        assert pts[-1][key] == pytest.approx(d["mc"]["total"][key], rel=1e-9)
+    # the band is monotone step to step (costs are nonnegative)
+    assert pts[0]["p84"] <= pts[1]["p84"] <= pts[2]["p84"]
+
+
+def test_envelope_excludes_undated(tmp_path):
+    """An undated-but-costed spec stays outside the band, exactly as it
+    is outside the Best step line."""
+    pytest.importorskip("numpy")
+    costs = ("Spec,WAG,Uncertainty,Due\n"
+             "SPEC-WELD-001,20000,20%,2026-03-01\n"
+             "SPEC-MACH-002,5000,+30%/-10%,2026-01-15\n"
+             "SPEC-HDWE-003,1000,10%,\n")
+    page = _build(tmp_path, costs, argv_extra=("--mc",))
+    d = _data(page)
+    pts = d["timeline"]["points"]
+    assert len(pts) == 2 and all("p16" in p for p in pts)
+    assert pts[-1]["p84"] < d["mc"]["total"]["p84"]
+
+
+def test_envelope_zero_width_for_exact_specs(tmp_path):
+    """No uncertainty anywhere -> every spec is exact (sigma 0), so the
+    band collapses onto the Best step line."""
+    pytest.importorskip("numpy")
+    page = _build(tmp_path, TL_COSTS, argv_extra=("--mc",))
+    pts = _data(page)["timeline"]["points"]
+    for p in pts:
+        assert p["p16"] == p["p50"] == p["p84"] == pytest.approx(p["cum"])
+
+
+def test_no_mc_no_envelope(tmp_path):
+    """Without --mc the timeline is unchanged: no percentile fields on
+    the points (the dashboard script keys the envelope columns off
+    them), and no band layer in the chart."""
+    page = _build(tmp_path, ENV_COSTS)
+    tl = _data(page)["timeline"]
+    assert all("p16" not in p for p in tl["points"])
+    if tl.get("chart"):
+        assert not any((l.get("mark") or {}).get("type") == "area"
+                       for l in tl["chart"]["layer"]
+                       if isinstance(l.get("mark"), dict))
+
+
+def test_envelope_band_in_chart_spec(tmp_path):
+    """With the envelope the chart gains a step-after area layer and the
+    subtitle names the band."""
+    pytest.importorskip("numpy")
+    pytest.importorskip("altair")
+    pytest.importorskip("vl_convert")
+    page = _build(tmp_path, ENV_COSTS, argv_extra=("--mc",))
+    spec = _data(page)["timeline"]["chart"]
+    marks = [(l.get("mark") or {}).get("type") if isinstance(l.get("mark"), dict)
+             else l.get("mark") for l in spec["layer"]]
+    assert "area" in marks and "line" in marks
+    area = spec["layer"][marks.index("area")]
+    assert area["mark"]["interpolate"] == "step-after"
+    assert any("band: ±1σ" in s for s in spec["title"]["subtitle"]) \
+        if isinstance(spec["title"]["subtitle"], list) \
+        else "band: ±1σ" in spec["title"]["subtitle"]

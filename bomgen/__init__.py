@@ -144,6 +144,11 @@ DEFAULT_CONFIG = {
         # runs in CI before the build, keeping the generator network-free.
         "issue_column": "Issue",
         "due_column": "Due",
+        # WBS Sankey (D19): an optional costs-table column grouping specs
+        # into WBS elements for the baseline -> 2-sigma Sankey diagram
+        # rendered when the Monte Carlo runs. Specs with a blank cell (or
+        # no such column) each form their own lane.
+        "wbs_column": "WBS",
     },
 }
 
@@ -1068,6 +1073,77 @@ def _render_timeline_chart(timeline: dict, warnings: list[str],
 DIFF_GREEN = "E2EFDA"  # light green fill for rows changed/added vs previous
 
 
+def _timeline_envelope(timeline: dict | None, res: dict, np) -> None:
+    """Attach the simulated uncertainty envelope to the spend timeline
+    (D18): P16/P50/P84 of the running total at each dated step, computed
+    from the simulation's own per-spec draw matrix. Reusing the same
+    correlated draws keeps the band exactly consistent with the total
+    S-curve (when every costed spec is dated, the last step's P16/P84
+    equal the total's) and consumes no new random numbers, so
+    reproducibility and the golden oracle are untouched. Undated specs
+    stay outside the band, as they are outside the Best step line. The
+    due dates themselves are treated as certain: the band is cost risk
+    accruing along the planned schedule, not schedule risk."""
+    x = res.get("spec_samples")
+    if x is None or not timeline:
+        return
+    col = {s["spec"]: j for j, s in enumerate(res["specs"])}
+    run = np.zeros(x.shape[0])
+    for p in timeline["points"]:
+        j = col.get(p["spec"])
+        # a dated spec outside the simulation can't happen today (every
+        # costed spec is a column, exact ones at sigma 0) — degrade to a
+        # constant shift rather than crash if that ever changes
+        run = run + (x[:, j] if j is not None else p["best"])
+        q = np.percentile(run, [16, 50, 84], method="linear")
+        p["p16"], p["p50"], p["p84"] = (float(v) for v in q)
+
+
+def _wbs_sankey(rollup: dict, res: dict, bcfg: dict, np) -> dict | None:
+    """Baseline -> 2-sigma cost projection by WBS element (D19), the data
+    behind the Sankey diagram. Lanes group simulated specs by the costs
+    table's WBS column ([budget].wbs_column, default "WBS"); a spec with
+    a blank cell — or every spec, when the column is absent — forms its
+    own lane. Each lane's 2-sigma cost is the 97.7th percentile of the
+    SUM of its specs' draws (the same correlated samples as everything
+    else), so within-lane correlation and $0 clipping are exact, not a
+    quadrature approximation. The sum of lane 2-sigmas exceeds the
+    correlated total's 97.7th percentile whenever rho < 1 (quantiles
+    don't add); both are reported so the chart can say so."""
+    x = res.get("spec_samples")
+    if x is None:
+        return None
+    wcol_cfg = bcfg.get("wbs_column", "WBS")
+    wcol = next((h for h in rollup.get("costCols", [])
+                 if _spec_key(h) == _spec_key(wcol_cfg)), None)
+    wbs_of = {}
+    for s in rollup["specs"]:
+        c = s.get("cost")
+        if not c or c.get("best") is None:
+            continue
+        w = (c.get("extra", {}).get(wcol, "") if wcol else "").strip()
+        wbs_of[s["name"]] = w or s["name"]
+    groups: dict[str, list[int]] = {}
+    for j, s in enumerate(res["specs"]):
+        groups.setdefault(wbs_of.get(s["spec"], s["spec"]), []).append(j)
+    lanes = []
+    for w, js in groups.items():
+        gs = x[:, js].sum(axis=1)
+        lanes.append({
+            "wbs": w,
+            "specs": len(js),
+            "best": float(sum(res["specs"][j]["best"] for j in js)),
+            "p977": float(np.percentile(gs, 97.7, method="linear")),
+        })
+    lanes.sort(key=lambda r: (-r["best"], r["wbs"]))
+    return {"lanes": lanes,
+            "grouped": wcol is not None,
+            "totalBest": float(sum(r["best"] for r in lanes)),
+            "lanesP977": float(sum(r["p977"] for r in lanes)),
+            "totalP977": float(np.percentile(res["total_samples"], 97.7,
+                                             method="linear"))}
+
+
 def _run_mc(rollup: dict, bcfg: dict, warnings: list[str],
             charts_dir: Path | None) -> tuple[dict | None, str]:
     """Monte Carlo cost-risk rollup (D15/D16): parse per-spec uncertainties,
@@ -1151,7 +1227,10 @@ def _run_mc(rollup: dict, bcfg: dict, warnings: list[str],
         return None, ""
 
     res = mc_mod.simulate(items, n=n, rho=rho, rng=seed)
+    _timeline_envelope(rollup.get("timeline"), res, np)
+    sankey = _wbs_sankey(rollup, res, bcfg, np)
     res.pop("total_samples", None)
+    res.pop("spec_samples", None)
     for s, raw in zip(res["specs"], raws):
         s["uncertainty"] = raw
     over = [s for s in res["specs"] if s["clipped"] > 0.01]
@@ -1175,6 +1254,7 @@ def _run_mc(rollup: dict, bcfg: dict, warnings: list[str],
         "excludedBest": float(sum(c.get("best") or 0
                                   for c in rollup.get("orphanCosts", []))),
         "exactSpecs": len(exact),
+        "sankey": sankey,
     }
 
     bundle = ""
@@ -1184,6 +1264,8 @@ def _run_mc(rollup: dict, bcfg: dict, warnings: list[str],
         from bomgen import mc_plots
         charts = {"scurve": mc_plots.scurve_chart(mc_block).to_dict(),
                   "drivers": mc_plots.drivers_chart(mc_block).to_dict()}
+        if mc_block["sankey"]:
+            charts["sankey"] = mc_plots.sankey_chart(mc_block).to_dict()
         if charts_dir is not None:
             charts_dir.mkdir(parents=True, exist_ok=True)
             for name, spec in charts.items():
@@ -1834,7 +1916,8 @@ if (MC) {
     <span class="muted">n=${s.n.toLocaleString()} · seed=${s.seed} · ρ=${s.rho}
     · split-normal · numpy ${s.numpy}</span></div>
     <div class="muted mcnote">Best = median; Uncertainty = 1σ (16th/84th percentiles).</div>`;
-  if (charts) h += `<div class="mccharts"><div id="mc-scurve"></div><div id="mc-drivers"></div></div>`;
+  if (charts) h += `<div class="mccharts"><div id="mc-scurve"></div><div id="mc-drivers"></div>${
+    MC.charts.sankey ? '<div id="mc-sankey"></div>' : ""}</div>`;
   const pc = v => (v * 100).toFixed(1) + "%";
   h += `<table id="mctab"><thead><tr><th>Spec</th><th>Best</th><th>σ−</th>
     <th>σ+</th><th>P50</th><th>P70</th><th>P84</th><th>Var share</th>
@@ -1859,20 +1942,25 @@ if (MC) {
   if (charts) {
     vegaEmbed("#mc-scurve", MC.charts.scurve, {actions: false});
     vegaEmbed("#mc-drivers", MC.charts.drivers, {actions: false});
+    if (MC.charts.sankey)
+      vegaEmbed("#mc-sankey", MC.charts.sankey, {actions: false});
   }
 }
 const TL = DATA.timeline;
 if (TL) {
+  const env = TL.points.length && TL.points[0].p16 != null;
   let h = `<div id="tlsec"><div class="mchead">Spend timeline</div>
-    <div class="muted mcnote">Cumulative Best in GitLab-issue due-date order.</div>`;
+    <div class="muted mcnote">Cumulative Best in GitLab-issue due-date order${
+      env ? "; the band and P16/P84 are the ±1σ envelope of the simulated running total (dates treated as certain)" : ""}.</div>`;
   if (TL.chart && window.vegaEmbed) h += `<div id="tl-chart"></div>`;
   h += `<table id="tltab"><thead><tr><th>Due</th><th>Spec</th><th>Best</th>
-    <th>Cumulative</th><th>Issue</th></tr></thead><tbody>`;
+    <th>Cumulative</th>${env ? "<th>P16</th><th>P84</th>" : ""}<th>Issue</th></tr></thead><tbody>`;
   for (const p of TL.points) {
     const iss = p.issue
       ? `<a href="${esc(p.issue)}" target="_blank" rel="noopener">${esc(p.issue.split("/").pop())}</a>` : "";
     h += `<tr><td>${esc(p.due)}</td><td>${esc(p.spec)}</td>
       <td class="num">${fmt$(p.best)}</td><td class="num">${fmt$(p.cum)}</td>
+      ${env ? `<td class="num">${fmt$(p.p16)}</td><td class="num">${fmt$(p.p84)}</td>` : ""}
       <td>${iss}</td></tr>`;
   }
   h += `</tbody></table>`;
