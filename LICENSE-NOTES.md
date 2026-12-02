@@ -80,7 +80,7 @@ MIT-licensed dependencies (e.g. marked, tinydate) per its own build.
 
 ## 6. Enforced license scanning
 
-Every push and pull request runs a pinned [scancode-toolkit](https://github.com/aboutcode-org/scancode-toolkit)
+Every pull request and every push to main runs a pinned [scancode-toolkit](https://github.com/aboutcode-org/scancode-toolkit)
 scan over the tree (`.github/workflows/scancode.yml`). Its JSON report is
 checked against an explicit allowlist in
 `scripts/check_scancode_allowlist.py`; any detected license key outside

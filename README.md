@@ -65,7 +65,7 @@ python -m bomgen examples/NCC-1701_pdmout.csv --both
 ```
 
 ### Environment variables
-_Variables the CI build script reads; none are needed for local command-line use._
+_Variables the CI configurations and templates read; none are needed for local command-line use._
 
 `BOM_INPUT` and `BOM_CONFIG` choose which export and configuration CI
 publishes; the full list (feature toggles, tokens, provenance overrides)

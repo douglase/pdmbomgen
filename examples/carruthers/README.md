@@ -21,7 +21,7 @@ imaging Earth's geocorona and recording ultraviolet spectra.
 |---|---|
 | [`fuvc_pdmout.csv`](fuvc_pdmout.csv) | A PDM-style BOM export — note it has **no specs column** |
 | [`specs.csv`](specs.csv) | Table-driven category assignment, subtree coverage, and one planned-ahead part (`FUVC-DC001`) that isn't in the CAD yet |
-| [`costs.csv`](costs.csv) | WAG/ROM/Quote maturity, every uncertainty grammar form, WBS grouping, ECCN classification, GitLab issue links with due dates, and the export-control passthrough columns |
+| [`costs.csv`](costs.csv) | WAG/ROM/Quote maturity, the main uncertainty forms (symmetric and asymmetric, percent and absolute), WBS grouping, ECCN classification, GitLab issue links with due dates, and the export-control passthrough columns |
 | [`bomgen.toml`](bomgen.toml) | A complete project configuration with the Monte Carlo on |
 
 ## Build it

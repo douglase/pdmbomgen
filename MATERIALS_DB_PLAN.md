@@ -97,11 +97,17 @@ imported into the SolidWorks material library, assigning real materials
 for whatever PDM ends up carrying. This is a CAD/PDM-admin workflow choice,
 complementary to Path A.
 
-## Stage B design (historical record — built as designed)
+## Stage B design (historical record — implementation deviated)
 
-*(This section is the design Stage B was built from, kept for the
-record; the code and tests in `bomgen/__init__.py` and
-`tests/test_bomgen.py` are the authoritative current state.)*
+*(Historical: the design Stage B started from, kept for the record.
+The implementation deviated in three ways, and the code plus "How it
+works today" above are authoritative: the cache file is the raw
+`/export/raw-json` **array** itself — a `{"materials": [...]}` wrapper
+is tolerated, but the keyed cache with `alias_of` entries sketched
+below was never built; synonyms are indexed directly from each
+document. `[materials].properties` defaults to `[]`, not a preset key
+list. And enrichment is the separate `enrich_materials()` pass after
+`derive()`, not a change to `derive()` itself.)*
 
 ### Cache file format
 JSON at `cfg["materials"]["cache_file"]`, keyed by normalized material name;

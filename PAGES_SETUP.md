@@ -122,9 +122,11 @@ _Everything the build reads, set in the CI configuration's `env:` or
   file CI publishes (defaults: the NCC-1701 example).
 - `BUILD_DASHBOARD`, `BUILD_HISTORY` — the feature toggles below.
 - `PDMBOMGEN_PAT` (GitHub) / `PDMBOMGEN_TOKEN` (GitLab) — token for
-  installing pdmbomgen when its repository is private.
+  installing pdmbomgen when its repository is private. Read by the
+  template repositories' CI configs, not by this repository's.
 - `BUDGET_REPO_PROJECT` — GitLab path of a budget repository to trigger
-  on BOM pushes (the `trigger_budget_rebuild` job).
+  on BOM pushes. Read by the vault template's `trigger_budget_rebuild`
+  CI job, not by `build_pages.sh`.
 - `BOM_SOURCE_REV`, `BOM_SOURCE_URL`, `BOM_PREV_FILE` — provenance and
   diff overrides when the input lives in a cloned repository (set
   automatically by the budget-repository CI).

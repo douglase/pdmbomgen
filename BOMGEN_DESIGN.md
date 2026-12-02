@@ -303,9 +303,13 @@ config overrides:
 - **Data-quality banner** (§7, D6): when warnings exist, a yellow wrapped
   block merged over rows 2–5 (blank in the template, so the title block and
   header rows never move) lists them.
-- **Source revision** *(D8)*: when `--source-rev` is given, row 8 (a blank
+- **Source / revision line** *(D8, extended by D13)*: row 8 (a blank
   spacer between the title line and the project box — never referenced
-  elsewhere) gets "Source revision: {value}" in small non-bold text.
+  elsewhere) carries "Source: {file} · rev {value}" in small non-bold
+  text, hyperlinked to the source's blob URL when provenance supplies
+  one; the rev suffix appears when `--source-rev` is given, and a bare
+  "Source revision: {value}" is the fallback when no source name is
+  known.
 
 ### 5.2 HTML (`html_out`)
 One self-contained file, zero external requests (CSS+JS inlined, data embedded

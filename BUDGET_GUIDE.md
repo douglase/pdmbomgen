@@ -254,7 +254,7 @@ The figures come from the complete worked example in
 [`examples/carruthers/`](examples/carruthers/) — a mockup budget themed
 on the Apollo 16 Far Ultraviolet Camera (its README has the history);
 illustrative numbers, real pipeline: BOM export, specs table, costs
-table with every uncertainty form, and configuration.
+table exercising the main uncertainty forms, and configuration.
 
 The dashboard's headline becomes the median with its +σ/−σ distances
 stacked beside it, physics-result style, with P70 in the summary line
