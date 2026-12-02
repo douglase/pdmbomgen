@@ -489,3 +489,54 @@ def test_no_mc_no_sankey(tmp_path):
     absent; this documents that the sankey rides inside it)."""
     page = _mc_build(tmp_path, COSTS_MC)
     assert "mc" not in _dash_data(page)
+
+
+# ------------------------------------------- dashboard Uncertainty column
+
+def test_uncertainty_column_resolved_for_dashboard(tmp_path):
+    """The rollup names the resolved uncertainty column so the dashboard
+    can show a per-spec Uncertainty column — with --mc (sigma dollars
+    from mc.specs) and without (the raw cell)."""
+    pytest.importorskip("numpy")
+    page = _mc_build(tmp_path, COSTS_MC, argv_extra=("--mc",))
+    d = _dash_data(page)
+    assert d["uncertaintyCol"] == "Uncertainty"
+    assert {s["spec"]: s["uncertainty"] for s in d["mc"]["specs"]} == \
+        {"SPEC-WELD-001": "+30%/-10%", "SPEC-MACH-002": "20%"}
+    # plain build: column name still resolved, raw cells reachable
+    page2 = _mc_build(tmp_path, COSTS_MC)
+    d2 = _dash_data(page2)
+    assert d2["uncertaintyCol"] == "Uncertainty" and "mc" not in d2
+    extras = {s["name"]: (s.get("cost") or {}).get("extra", {})
+              for s in d2["specs"]}
+    assert extras["SPEC-WELD-001"]["Uncertainty"] == "+30%/-10%"
+
+
+def test_uncertainty_column_absent_without_source(tmp_path):
+    """No Uncertainty column in the costs table and no MC -> the page
+    carries an empty column name (the header removes itself client-side)."""
+    page = _mc_build(tmp_path, "Spec,WAG\nSPEC-WELD-001,25000\n")
+    assert _dash_data(page)["uncertaintyCol"] == ""
+
+
+def test_uncertainty_tooltip_sigma_dollars_match_the_cells(tmp_path):
+    """The hover calculation behind the Uncertainty column: the serialized
+    per-spec sigmas are parse_uncertainty(cell, Best) in dollars —
+    +30%/-10% of Best $18,500 (its ROM beats its WAG) gives
+    sigma_plus 5,550 / sigma_minus 1,850, and 20% of $12,000 gives
+    ±2,400 — and the raw cell the column displays rides along."""
+    pytest.importorskip("numpy")
+    page = _mc_build(tmp_path, COSTS_MC, argv_extra=("--mc",))
+    s = {x["spec"]: x for x in _dash_data(page)["mc"]["specs"]}
+    weld, mach = s["SPEC-WELD-001"], s["SPEC-MACH-002"]
+    assert weld["best"] == 18500.0
+    assert weld["sigmaPlus"] == pytest.approx(0.30 * 18500.0)   # 5,550
+    assert weld["sigmaMinus"] == pytest.approx(0.10 * 18500.0)  # 1,850
+    assert weld["uncertainty"] == "+30%/-10%"
+    assert mach["best"] == 12000.0
+    assert mach["sigmaPlus"] == mach["sigmaMinus"] == \
+        pytest.approx(0.20 * 12000.0)                           # ±2,400
+    # cross-check against the parser itself, same contract the page shows
+    from bomgen import mc as mc_mod
+    assert mc_mod.parse_uncertainty("+30%/-10%", 18500.0) == \
+        (pytest.approx(1850.0), pytest.approx(5550.0))

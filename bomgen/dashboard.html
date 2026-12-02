@@ -40,6 +40,7 @@ tr.spec>td{background:var(--asm);font-weight:600;cursor:pointer}
 tr.spec.unassigned>td{background:var(--hit)}
 tr.spec a.doc{font-weight:400;font-size:11.5px;color:var(--accent);margin-left:8px;white-space:nowrap}
 td.cost{font-variant-numeric:tabular-nums;white-space:nowrap}
+td.unc{font-size:12px;color:#55504a;white-space:nowrap}
 .nocost{color:#8a5a00;font-weight:400;font-size:11.5px}
 tr.chg>td{background:#e2efda}
 tr.hit>td{background:var(--hit)}
@@ -78,6 +79,7 @@ __ORPHANS__
 <table id="t"><thead><tr>
   <th>Spec / Part Number</th><th>Part Name</th><th>Config</th><th>COTS</th>
   <th>Qty (Total)</th><th>Uses</th><th id="costh">Cost (Best)</th>
+  <th id="uncth" title="1&#963; cost uncertainty as typed in the costs file; hover a value for the computed &#177; dollars">Uncertainty</th>
 </tr></thead><tbody id="tb"></tbody></table>
 <footer>Best-estimate dollars come from the committed costs file (Best = Quote,
 else ROM, else WAG); line-item detail and what-ifs live in the budget workbook.
@@ -92,6 +94,29 @@ const COSTED = !!DATA.costed;
 if (!COSTED) document.getElementById("costh").remove();
 const fmt$ = v => v == null ? "" :
   "$" + Number(v).toLocaleString(undefined, {maximumFractionDigits: 0});
+// per-spec Uncertainty column: ±1σ dollars once the Monte Carlo ran,
+// else the raw costs-file cell; absent when neither exists
+const UNC = COSTED && !!(DATA.uncertaintyCol || DATA.mc);
+if (!UNC) document.getElementById("uncth").remove();
+const mcBySpec = {};
+if (DATA.mc) DATA.mc.specs.forEach(s => { mcBySpec[s.spec] = s; });
+const uncCell = g => {
+  if (!UNC) return "";
+  // the cell shows the uncertainty as typed in the costs file; once the
+  // Monte Carlo ran, hovering shows the computed ±1σ dollars
+  const raw = (g.cost && DATA.uncertaintyCol
+               && (g.cost.extra || {})[DATA.uncertaintyCol]) || "";
+  const m = mcBySpec[g.name];
+  const shown = raw || (m && m.uncertainty) || "";
+  if (!m) return `<td class="num unc">${esc(shown)}</td>`;
+  const calc = (!m.sigmaPlus && !m.sigmaMinus)
+    ? "exact (σ = 0)"
+    : (m.sigmaPlus === m.sigmaMinus
+       ? `1σ: ±${fmt$(m.sigmaPlus)}`
+       : `1σ: +${fmt$(m.sigmaPlus)} / −${fmt$(m.sigmaMinus)}`)
+      + ` on Best ${fmt$(m.best)}`;
+  return `<td class="num unc" title="${esc(calc)}">${esc(shown)}</td>`;
+};
 const costTip = g => {
   if (!g.cost) return "no entry in the costs file";
   const parts = ["wag", "rom", "quote"].filter(k => g.cost[k] != null)
@@ -132,10 +157,11 @@ function render() {
     const doc = g.url ? ` <a class="doc" href="${esc(g.url)}" target="_blank" rel="noopener">spec doc&nbsp;&#8599;</a>` : "";
     const costTd = !COSTED ? "" : `<td class="num cost" title="${esc(costTip(g))}">` +
       (g.cost ? fmt$(g.cost.best) : (un ? "" : "<span class=\"nocost\">uncosted</span>")) + "</td>";
+    const uncTd = un ? (UNC ? "<td></td>" : "") : uncCell(g);
     const head = `<tr class="spec${un ? " unassigned" : ""}" data-g="${gi}">
       <td colspan="2"><span class="tg">${g.open ? "▾" : "▸"}</span>${esc(g.name)}${doc}</td>
       <td class="muted" colspan="2">${g.lines.length} item${g.lines.length === 1 ? "" : "s"}</td>
-      <td class="num">${bar}${g.totalQty}</td><td></td>${costTd}</tr>`;
+      <td class="num">${bar}${g.totalQty}</td><td></td>${costTd}${uncTd}</tr>`;
     const rows = g.lines.map((l, li) => {
       const file = l.fileUrl
         ? `<a href="${esc(l.fileUrl)}" target="_blank" rel="noopener">${esc(l.file)}</a>` : esc(l.file);
@@ -148,7 +174,7 @@ function render() {
         <td>${nm}</td><td class="pn">${esc(l.config)}</td>
         <td>${l.cots ? '<span class="badge">' + esc(l.cots) + "</span>" : ""}</td>
         <td class="num">${l.qty}</td>
-        <td class="num muted">${l.occ > 1 ? l.occ + "×" : ""}</td>${COSTED ? "<td></td>" : ""}</tr>`;
+        <td class="num muted">${l.occ > 1 ? l.occ + "×" : ""}</td>${COSTED ? "<td></td>" : ""}${UNC ? "<td></td>" : ""}</tr>`;
     }).join("");
     return head + rows;
   }).join("");

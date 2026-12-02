@@ -283,7 +283,11 @@ _One interactive page for reading, one workbook for costing._
   is configured) — over a one-line summary:
   specs, RFQ line items, total part quantity, unassigned parts,
   specs costed n/m, and — on diffed builds — changed vs previous.
-- One collapsible group per spec, with Cost (Best) on the row.
+- One collapsible group per spec, with Cost (Best) on the row and an
+  **Uncertainty** column beside it showing the cell as typed in the
+  costs file (`+30%/-10%`); once the Monte Carlo ran, hovering a value
+  shows the computed dollars (`1σ: +$90,000 / −$48,000 on Best
+  $120,000`). Absent when there is neither a column nor an MC run.
   WAG/ROM/Quote, the note, and the passthrough fields appear in the hover tooltip.
   When `[links].spec_url_template` is set, each group links its controlled document ("spec doc ↗");
   `{spec}` in the template is URL-encoded.
