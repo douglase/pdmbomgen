@@ -78,6 +78,19 @@ DEFAULT_CONFIG = {
         # URL template for linking a spec document on the budget dashboard;
         # "{spec}" -> the (URL-encoded) spec reference. Empty -> no links.
         "spec_url_template": "",
+        # URL template for linking each ECCN (D20) to its definition;
+        # "{eccn}" -> the (URL-encoded) classification. The default is the
+        # Commerce Control List (15 CFR 774 Supp. 1) on the eCFR, with a
+        # text fragment that scrolls to the ECCN's entry in browsers that
+        # support it. BIS's EAR page works too:
+        #   https://www.bis.gov/regulations/ear/774
+        # NOTE: EAR99 is a designation for items NOT on the CCL, so its
+        # link lands on the list without a matching entry. Empty -> ECCNs
+        # render as plain text.
+        "eccn_url_template": (
+            "https://www.ecfr.gov/current/title-15/subtitle-B/chapter-VII/"
+            "subchapter-C/part-774/appendix-Supplement%20No.%201%20to%20"
+            "Part%20774#:~:text={eccn}"),
     },
     "materials": {
         # Enrich rows with properties from a committed materials-database
@@ -1415,6 +1428,10 @@ def write_budget_xlsx(rollup: dict, cfg: dict, src_name: str, out: Path,
     # passthrough columns from the costs file (e.g. the export-control set)
     # sit between Note and the Spec Document link, in file order
     xcols = rollup.get("costCols", [])
+    # the ECCN column's values hyperlink to their CCL definition (D20)
+    eccn_hdr = next((h for h in xcols if _spec_key(h) == _spec_key(
+        cfg.get("budget", {}).get("eccn_column", "ECCN"))), None)
+    eccn_tmpl = cfg.get("links", {}).get("eccn_url_template", "")
     b_headers = (["Spec", "Line Items", "Total Qty", "WAG", "ROM", "Quote",
                   "Best", "Note"] + xcols + ["Spec Document"])
     ncols = len(b_headers)
@@ -1463,6 +1480,11 @@ def write_budget_xlsx(rollup: dict, cfg: dict, src_name: str, out: Path,
                 c = bs.cell(row=r, column=9 + off, value=val)
                 if val.startswith(("http://", "https://")):
                     c.hyperlink = val  # e.g. the GitLab issue link (D17)
+                    c.font = Font(name=fontname, size=10, color="0563C1",
+                                  underline="single")
+                elif h == eccn_hdr and eccn_tmpl:
+                    c.hyperlink = eccn_tmpl.replace(
+                        "{eccn}", quote(val, safe=""))
                     c.font = Font(name=fontname, size=10, color="0563C1",
                                   underline="single")
         for j in range(2, 9 + len(xcols)):
@@ -1609,8 +1631,11 @@ def write_excel(root: BomNode, cfg: dict, out: Path,
     def L(idx):  # 0-based logical index -> letter
         return get_column_letter(first + idx)
 
-    # ECCNs stamped from the covering specs (D20) add one more column
+    # ECCNs stamped from the covering specs (D20) add one more column,
+    # each value hyperlinked to its CCL definition when the template is set
     eccn_on = any(n.eccn for n in nodes)
+    eccn_tmpl = (cfg.get("links", {}).get("eccn_url_template", "")
+                 if eccn_on else "")
     headers = (["Level", "Abbreviated Part Number", "Part Name", "Description",
                 "COTS", "Qty (Assembly)", "Qty (Total)"] + passthrough
                + mat_headers + (["ECCN"] if eccn_on else []))
@@ -1728,6 +1753,12 @@ def write_excel(root: BomNode, cfg: dict, out: Path,
             c.font = F(14 if n.depth == 0 else 11, n.is_assembly)
             if diff_fill:
                 c.fill = diff_fill
+        if eccn_tmpl and n.eccn:  # ECCN is the last logical column (D20)
+            c = ws[f"{L(n_mark + len(vals) - 1)}{r}"]
+            c.hyperlink = eccn_tmpl.replace("{eccn}", quote(n.eccn, safe=""))
+            c.font = Font(name=fontname, size=(14 if n.depth == 0 else 11),
+                          bold=n.is_assembly, color="0563C1",
+                          underline="single")
         if n.file_url:
             # Part Name is logical column index 2; make the whole cell a
             # hyperlink to the PDM viewer (xlsx can't link a substring).
@@ -1786,8 +1817,11 @@ def write_html(root: BomNode, cfg: dict, src_name: str, out: Path,
                    for p in mat_props]
     nodes = preorder(root)
     # ECCNs stamped from the covering specs (D20) render as one more
-    # extra column — searchable like any passthrough column
+    # extra column — searchable like any passthrough column, each value
+    # linked to its CCL definition when [links].eccn_url_template is set
     eccn_on = any(n.eccn for n in nodes)
+    eccn_tmpl = (cfg.get("links", {}).get("eccn_url_template", "")
+                 if eccn_on else "")
     extra_cols = passthrough + mat_headers + (["ECCN"] if eccn_on else [])
     data = [{
         "path": n.path, "depth": n.depth, "pn": n.part_number,
@@ -1804,7 +1838,8 @@ def write_html(root: BomNode, cfg: dict, src_name: str, out: Path,
     tmpl = Path(__file__).with_name("template.html").read_text(encoding="utf-8")
     page = (tmpl
             .replace("/*__DATA__*/", json.dumps(
-                {"rows": data, "extraCols": extra_cols}, ensure_ascii=False))
+                {"rows": data, "extraCols": extra_cols,
+                 "eccnTemplate": eccn_tmpl}, ensure_ascii=False))
             .replace("__TITLE__", html.escape(proj["title_line"]))
             .replace("__SYSTEM__", html.escape(proj["system_name"]))
             .replace("__ASSY__", html.escape(proj["assembly_number"]))

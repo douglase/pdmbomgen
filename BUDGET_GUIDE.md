@@ -109,6 +109,15 @@ How costing works:
   Rows with no covering spec, or whose spec has a blank cell, stay blank;
   the build log counts what was classified
   (`info: eccn: 17/18 BOM row(s) classified …`).
+  Each ECCN links to its definition on the Commerce Control List —
+  by default the eCFR's 15 CFR 774 Supplement No. 1
+  (`https://www.ecfr.gov/current/title-15/…/part-774/appendix-…`,
+  with a text fragment that scrolls to the entry) —
+  on the BOM page, in the BOM workbook, and in the Budget sheet.
+  Point `[links].eccn_url_template` (`{eccn}` placeholder) somewhere else,
+  such as `https://www.bis.gov/regulations/ear/774`, or set it empty for
+  plain text. NOTE: EAR99 designates items *not* on the CCL, so its link
+  lands on the list without a matching entry.
 
 -------
 

@@ -1366,3 +1366,40 @@ def test_eccn_in_bom_workbook(tmp_path):
     col = row17.index("ECCN") + 1
     vals = [ws.cell(row=r, column=col).value for r in range(18, 22)]
     assert "9A515.x" in vals
+
+
+def test_eccn_links_to_definition(tmp_path):
+    """ECCN values link to the CCL definition: the page carries the URL
+    template (default: the eCFR CCL appendix with a text fragment), and
+    the BOM workbook's ECCN cells are hyperlinks."""
+    import json
+    openpyxl = pytest.importorskip("openpyxl")
+    d = _eccn_build(tmp_path, "Spec,WAG,ECCN\nSPEC-WELD-001,1000,9A515.x\n")
+    page = (tmp_path / "bom.html").read_text(encoding="utf-8")
+    start = page.index("const DATA = ") + len("const DATA = ")
+    d = json.loads(page[start:page.index(";\n", start)])
+    assert "ecfr.gov" in d["eccnTemplate"] and "{eccn}" in d["eccnTemplate"]
+    ws = openpyxl.load_workbook(tmp_path / "bom.xlsx")["BOM"]
+    row17 = [c.value for c in ws[17]]
+    col = row17.index("ECCN") + 1
+    links = [ws.cell(row=r, column=col).hyperlink for r in range(18, 21)]
+    targets = [h.target for h in links if h]
+    assert targets and all("part-774" in t and "9A515.x" in t
+                           for t in targets)
+
+
+def test_eccn_links_disabled_by_empty_template(tmp_path):
+    """[links].eccn_url_template = "" -> plain text everywhere."""
+    import json
+    openpyxl = pytest.importorskip("openpyxl")
+    _ = _eccn_build(tmp_path, "Spec,WAG,ECCN\nSPEC-WELD-001,1000,EAR99\n",
+                    cfg_extra='[links]\neccn_url_template = ""\n')
+    page = (tmp_path / "bom.html").read_text(encoding="utf-8")
+    start = page.index("const DATA = ") + len("const DATA = ")
+    d = json.loads(page[start:page.index(";\n", start)])
+    assert d["eccnTemplate"] == ""
+    ws = openpyxl.load_workbook(tmp_path / "bom.xlsx")["BOM"]
+    row17 = [c.value for c in ws[17]]
+    col = row17.index("ECCN") + 1
+    assert all(ws.cell(row=r, column=col).hyperlink is None
+               for r in range(18, 21))
