@@ -79,7 +79,7 @@ __ORPHANS__
 <table id="t"><thead><tr>
   <th>Spec / Part Number</th><th>Part Name</th><th>Config</th><th>COTS</th>
   <th>Qty (Total)</th><th>Uses</th><th id="costh">Cost (Best)</th>
-  <th id="uncth" title="1&#963; cost uncertainty: &#177; dollars from the Monte Carlo, else the costs file's cell">Uncertainty</th>
+  <th id="uncth" title="1&#963; cost uncertainty as typed in the costs file; hover a value for the computed &#177; dollars">Uncertainty</th>
 </tr></thead><tbody id="tb"></tbody></table>
 <footer>Best-estimate dollars come from the committed costs file (Best = Quote,
 else ROM, else WAG); line-item detail and what-ifs live in the budget workbook.
@@ -102,17 +102,20 @@ const mcBySpec = {};
 if (DATA.mc) DATA.mc.specs.forEach(s => { mcBySpec[s.spec] = s; });
 const uncCell = g => {
   if (!UNC) return "";
+  // the cell shows the uncertainty as typed in the costs file; once the
+  // Monte Carlo ran, hovering shows the computed ±1σ dollars
   const raw = (g.cost && DATA.uncertaintyCol
                && (g.cost.extra || {})[DATA.uncertaintyCol]) || "";
   const m = mcBySpec[g.name];
-  if (!m) return `<td class="num unc">${esc(raw)}</td>`;
-  const tip = ` title="${esc(m.uncertainty || raw || "no uncertainty given")}"`;
-  if (!m.sigmaPlus && !m.sigmaMinus)
-    return `<td class="num unc"${tip}><span class="muted">exact</span></td>`;
-  const v = m.sigmaPlus === m.sigmaMinus
-    ? `±${fmt$(m.sigmaPlus)}`
-    : `+${fmt$(m.sigmaPlus)}/−${fmt$(m.sigmaMinus)}`;
-  return `<td class="num unc"${tip}>${v}</td>`;
+  const shown = raw || (m && m.uncertainty) || "";
+  if (!m) return `<td class="num unc">${esc(shown)}</td>`;
+  const calc = (!m.sigmaPlus && !m.sigmaMinus)
+    ? "exact (σ = 0)"
+    : (m.sigmaPlus === m.sigmaMinus
+       ? `1σ: ±${fmt$(m.sigmaPlus)}`
+       : `1σ: +${fmt$(m.sigmaPlus)} / −${fmt$(m.sigmaMinus)}`)
+      + ` on Best ${fmt$(m.best)}`;
+  return `<td class="num unc" title="${esc(calc)}">${esc(shown)}</td>`;
 };
 const costTip = g => {
   if (!g.cost) return "no entry in the costs file";

@@ -517,3 +517,26 @@ def test_uncertainty_column_absent_without_source(tmp_path):
     carries an empty column name (the header removes itself client-side)."""
     page = _mc_build(tmp_path, "Spec,WAG\nSPEC-WELD-001,25000\n")
     assert _dash_data(page)["uncertaintyCol"] == ""
+
+
+def test_uncertainty_tooltip_sigma_dollars_match_the_cells(tmp_path):
+    """The hover calculation behind the Uncertainty column: the serialized
+    per-spec sigmas are parse_uncertainty(cell, Best) in dollars —
+    +30%/-10% of Best $18,500 (its ROM beats its WAG) gives
+    sigma_plus 5,550 / sigma_minus 1,850, and 20% of $12,000 gives
+    ±2,400 — and the raw cell the column displays rides along."""
+    pytest.importorskip("numpy")
+    page = _mc_build(tmp_path, COSTS_MC, argv_extra=("--mc",))
+    s = {x["spec"]: x for x in _dash_data(page)["mc"]["specs"]}
+    weld, mach = s["SPEC-WELD-001"], s["SPEC-MACH-002"]
+    assert weld["best"] == 18500.0
+    assert weld["sigmaPlus"] == pytest.approx(0.30 * 18500.0)   # 5,550
+    assert weld["sigmaMinus"] == pytest.approx(0.10 * 18500.0)  # 1,850
+    assert weld["uncertainty"] == "+30%/-10%"
+    assert mach["best"] == 12000.0
+    assert mach["sigmaPlus"] == mach["sigmaMinus"] == \
+        pytest.approx(0.20 * 12000.0)                           # ±2,400
+    # cross-check against the parser itself, same contract the page shows
+    from bomgen import mc as mc_mod
+    assert mc_mod.parse_uncertainty("+30%/-10%", 18500.0) == \
+        (pytest.approx(1850.0), pytest.approx(5550.0))
