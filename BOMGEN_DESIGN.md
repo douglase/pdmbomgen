@@ -1,6 +1,7 @@
 # bomgen — SolidWorks PDM CSV → Human-Readable BOM Generator
 
-**Design Document · Rev B · 2026-07-12**
+**Design Document · Rev B, 2026-07-12 — maintained in place; the
+decision log (D1–D21, end of this document) records every amendment since.**
 Reference dataset: examples/NCC-1701_pdmout.csv (sanitized real export)
 
 ---
@@ -16,8 +17,10 @@ into two human-readable reports:
    and copy-to-clipboard, distributable with project documentation (no network
    dependencies, no server).
 
-Non-goals (this revision): live PDM API access, BOM diff/compare reports,
-cost roll-up, mass roll-up (see §10 Future Work).
+Non-goals at Rev B — change highlighting (§5.5, D12) and the budget/cost
+rollup (§5.4, D11/D14) have since been built; still out of scope: live
+PDM API access, a two-export BOM compare mode, mass roll-up (see §10
+Future Work).
 
 ### Prior art surveyed (2026-07)
 - **InteractiveHtmlBom** (openscopeproject, MIT) — pattern source for
@@ -71,7 +74,7 @@ through one CI build:
                 │
                 ▼
    OUTDIR/  index.html · <stem>_BOM.xlsx · dashboard.html ·
-            <stem>_Budget.xlsx · versions.js · v/<tag>/…
+            <stem>_Budget.xlsx · mc_charts/ · versions.js · v/<tag>/…
                 │  uploaded as the Pages artifact
                 ▼
    GitHub Pages / GitLab Pages   (outputs cross-link by relative
@@ -97,10 +100,19 @@ join the chain where they are consumed:
    ([materials].cache_file)                 │
    specs.csv ──► read_spec_table ► apply_spec_table (V13–V14; the table
    ([budget].specs_file)                    │        wins over the column)
-   costs.csv ──► read_cost_table ───────────┤
-   ([budget].costs_file)                    ▼
-                                      budget_rollup (V10–V12, V15–V16;
-                                            │        cost + Best per spec)
+   costs.csv ──► read_cost_table ──────┬────┤
+   ([budget].costs_file)               │    ▼
+                                       │  apply_eccn   (D20: per-row ECCN
+                                       │    │           from covering spec)
+                                       │    ▼
+                                       └► budget_rollup (V10–V12, V15–V16,
+                                            │        V22; cost + Best per
+                                            │        spec + spend timeline)
+                                            ▼
+                                        _run_mc      (D15/D18/D19, V17–V21:
+                                            │         MC stats, timeline
+                                            │         envelope, WBS sankey,
+                                            │         charts via mc_plots)
          ┌───────────────┬──────────────────┼────────────────────┐
          ▼               ▼                  ▼                    ▼
     write_excel      write_html     write_budget_xlsx     write_dashboard
@@ -210,6 +222,7 @@ BomNode
   material_props: dict # materials-database enrichment (D10), {} when off
   specs: list[str]     # spec-doc refs from columns.specs cell (§5.4, D11)
   spec: str            # primary (first) spec ref, "" when none
+  eccn: str            # from the covering spec's costs row (D20), else ""
   diff: str            # ""|"changed"|"added" vs --diff-against (§5.5, D12)
 ```
 
@@ -290,9 +303,13 @@ config overrides:
 - **Data-quality banner** (§7, D6): when warnings exist, a yellow wrapped
   block merged over rows 2–5 (blank in the template, so the title block and
   header rows never move) lists them.
-- **Source revision** *(D8)*: when `--source-rev` is given, row 8 (a blank
+- **Source / revision line** *(D8, extended by D13)*: row 8 (a blank
   spacer between the title line and the project box — never referenced
-  elsewhere) gets "Source revision: {value}" in small non-bold text.
+  elsewhere) carries "Source: {file} · rev {value}" in small non-bold
+  text, hyperlinked to the source's blob URL when provenance supplies
+  one; the rev suffix appears when `--source-rev` is given, and a bare
+  "Source revision: {value}" is the fallback when no source name is
+  known.
 
 ### 5.2 HTML (`html_out`)
 One self-contained file, zero external requests (CSS+JS inlined, data embedded
@@ -420,10 +437,10 @@ clones the vault repo for the export:
   rollup carries `cost` per group plus `totalBest`/`costedSpecs` counts.
   **Every other column passes through verbatim** to the Budget sheet (in
   file order, between Note and Spec Document) and into the dashboard
-  tooltip — the templates ship the export-control review set (Hardware /
-  Technology / Software / Intent to Publish Research Product Design /
-  Existing Publication / Rationale / Vendor), but any column works with
-  no config or code change. Usage guide with examples: `BUDGET_GUIDE.md`.
+  tooltip — the templates ship an export-control review set, but any
+  column works with no config or code change. The column list and usage
+  examples live in `BUDGET_GUIDE.md` (single home; the template's
+  costs.csv header is the shipped set).
 - Config-given paths resolve **relative to the config file**, so
   historical tag rebuilds (§5.5) read each tag's own tables. CLI overrides:
   `--specs-csv` / `--costs-csv`. Missing files warn (V13/V16), never abort.
@@ -455,8 +472,9 @@ vendored golden oracle. Outputs: the median-±1σ hero figure with **P70
 (NASA budgeting confidence level)** and both charts on the dashboard (offline vega-embed
 bundle inlined only when MC runs, ≈0.9 MB), a static **Monte Carlo**
 workbook sheet (the D11 formulas exception does not extend to it), and
-`mc_charts/{scurve,drivers}.{vl.json,svg,png}`. numpy missing → V20;
-charts missing → V21; neither ever fails the build.
+`mc_charts/{scurve,drivers,sankey,timeline}.{vl.json,svg,png}` (sankey:
+D19; timeline: D17/D18, rendered with or without MC). numpy missing →
+V20; charts missing → V21; neither ever fails the build.
 
 CI: `scripts/build_pages.sh` publishes both when `BUILD_DASHBOARD=1`
 (opt-in so spec-less repos don't get a permanent V10 warning).
@@ -539,6 +557,13 @@ excel_font = "Aptos Narrow"
 
 Config lookup order: `--config PATH` → `./bomgen.toml` → built-in defaults.
 
+Sections added after Rev B — `[links]` (§5.2 D9, §5.4 spec links, D20
+ECCN links), `[budget]` (§5.4: tables, Monte Carlo, timeline, WBS,
+ECCN), `[materials]` (§5.2 D10), and `[diff]` (§5.5 D12) — are
+specified in those sections; the shipped `bomgen.toml` documents every
+key with a comment, and `DEFAULT_CONFIG` in `bomgen/__init__.py` is the
+authoritative key list and defaults.
+
 ---
 
 ## 7. Validation (fail loudly, report all findings at once)
@@ -583,11 +608,13 @@ the generator's stderr. No warnings → no banner.
 ```
 bomgen INPUT.{csv|xml} [-c bomgen.toml] [--xlsx [OUT]] [--html [OUT]] [--both]
                        [--budget [OUT]] [--dashboard [OUT]]
+                       [--specs-csv PATH] [--costs-csv PATH]
+                       [--mc] [--mc-samples N] [--mc-seed S] [--mc-correlation R]
                        [--xlsx-url URL] [--materials-cache PATH]
                        [--diff-against PREV] [--historical LABEL]
                        [--source-rev REV] [--repo NAME] [--branch NAME]
                        [--commit SHA] [--source-url URL] [--source-path PATH]
-                       [-o OUTDIR] [--quiet]
+                       [-o OUTDIR] [--quiet] [--version]
 ```
 - `--xlsx-url` overrides the HTML download-button target (§5.2, D5).
 - `--budget` / `--dashboard` write the spec/RFQ budget outputs (§5.4, D11).
@@ -608,8 +635,9 @@ single-file philosophy — one file of logic, no internal package split);
 stdlib + `openpyxl` only (`tomllib` is stdlib ≥3.11). Packaged for
 installation via `pyproject.toml` at the repo root (D7) — `pip install
 bomgen` gives a `bomgen` console script and `python -m bomgen` both; a
-clone still works dependency-free by running `python -m bomgen` from the
-repo root without installing. Exit 0 clean, 1 validation error, 2 usage
+clone still works without installing by running `python -m bomgen` from
+the repo root (openpyxl must be present for the Excel outputs; the HTML
+outputs are stdlib-only). Exit 0 clean, 1 validation error, 2 usage
 error.
 
 ## 8.1 Packaging & downstream vault repos (D7, D8)
@@ -646,6 +674,10 @@ pattern:
 See `template-repo/SETUP.md` for the bootstrap steps.
 
 ## 9. Testing
+Original Rev B plan (all built, since grown to ~150 tests across
+`tests/test_bomgen.py`, `test_mc.py`, and `test_timeline.py` — budget
+tables, Monte Carlo against the vendored oracle, timeline, Sankey,
+ECCN, provenance, materials, diff):
 - Golden-file test: sample CSV → compare parsed tree (paths, qty_total) to a
   checked-in JSON snapshot.
 - Round-trip sanity: Σ(leaf qty_total) invariant under tree rebuild.
@@ -658,37 +690,20 @@ See `template-repo/SETUP.md` for the bootstrap steps.
 - BOM **compare** mode (PDM exports comparison views too) → HTML diff.
 - Mass / cost roll-up columns (Mass column already passes through).
 - Optional live PDM access via SolidWrap instead of CSV.
-- Flight-hardware columns (TRL, CVCM/TML/WVR, temps, ECCN) promoted from
-  passthrough to first-class once the team populates them. The
+- Flight-hardware columns (TRL, CVCM/TML/WVR, temps) promoted from
+  passthrough to first-class once the team populates them
+  (ECCN: done, spec-level via the costs table — D20). The
   material-derived subset (density, CTE, outgassing TML/CVCM, tensile/yield,
   thermal props) is separately addressed by the **materials_database
   enrichment** plan below.
-- **Material-property enrichment from `materials_database`** (deferred; full
-  design in [`MATERIALS_DB_PLAN.md`](MATERIALS_DB_PLAN.md)). A two-stage
-  design keeps bomgen network-free: an out-of-runtime sync script pulls the
-  database's unauthenticated `/export/raw-json` into a local JSON cache, and
-  bomgen (config-gated, `[materials].enabled`) merges matched properties from
-  that cache into each BOM row at generation time — additive, a no-op when
-  the cache is absent. A complementary path already exists on the database
-  side (`/export/solidworks` → `.sldmat` imported into the CAD material
-  library → properties flow through PDM as ordinary columns, needing no
-  bomgen change).
+- **Material-property enrichment from `materials_database`** —
+  ~~deferred~~ **implemented 2026-07-17** (D10, §5.2); the design record
+  and the still-open Stage A sync idea live in
+  [`MATERIALS_DB_PLAN.md`](MATERIALS_DB_PLAN.md).
 - **Historical / tagged views** — ~~future~~ **implemented 2026-07-19**
-  (D12, §5.5). Original owner-specified design, kept for the record:
-  1. **Change highlighting**: when a row's content differs between the
-     current CSV and the same file at the *previous git commit*, highlight
-     that row **green** in the generated pages, so evolution is visible at
-     a glance. (Needs the caller to supply the prior CSV — same
-     VCS-agnostic pattern as `--source-rev`; bomgen diffs two files, git
-     stays in the build script.)
-  2. **Tagged-version pages**: CI rebuilds the site for **every git tag**
-     on each run (tags recompiled with the *current* generator, so
-     dashboard improvements retroactively apply to all historical source
-     data — no compiled branch needed). Each tag's pages land in a
-     subdirectory; a **dropdown menu** on every page lists the tags.
-  3. **Historical alert**: pages generated from a non-current tag switch
-     the page chrome to **yellow** so the reader knows they're looking at
-     a historical version.
+  (D12, §5.5). The original owner-specified three-point design (green
+  change highlighting, every-tag rebuilds with a version dropdown,
+  yellow historical chrome) is captured in full by §5.5 and D12.
 
 ## Decision log
 | ID | Date | Decision |
@@ -712,3 +727,5 @@ See `template-repo/SETUP.md` for the bootstrap steps.
 | D17 | 2026-11-30 | Spend timeline: the costs table's `Issue` column links each row to its GitLab procurement issue, and `Due` holds the date the spend lands — populated by `scripts/sync_issue_dates.py`, which polls each linked issue's due date through the GitLab REST API and rewrites costs.csv in the CI workspace before the build (template-budget-repo runs it in its pages job; `GITLAB_ISSUE_TOKEN` with read_api for private projects). bomgen itself stays network-free: it only parses the Due dates (`YYYY-MM-DD` or US-Excel `M/D/YYYY`; V22 otherwise) into `rollup["timeline"]` — cumulative Best in due order, with undated-but-costed Best reported so unscheduled money is visible — and renders the cumulative cost-vs-time step chart (Altair, D16 pipeline, `mc_charts/timeline.*`) plus a dated table with issue links on the dashboard; the vega bundle is inlined when either the Monte Carlo or the timeline has a chart. Issue URLs in the Budget sheet's passthrough columns become real hyperlinks. |
 | D18 | 2026-12-01 | Timeline uncertainty envelope: when the Monte Carlo runs, `simulate()` also returns the per-spec draw matrix (`spec_samples`, stripped before serializing like `total_samples`) and `_timeline_envelope` attaches P16/P50/P84 of the **running total** to each dated timeline point by accumulating the same correlated draws in due order — no independence approximation, no new rng consumption (SPEC 7 order and the golden oracle untouched), and when every costed spec is dated the last step's percentiles equal the total S-curve's by construction. The chart gains a step-after ±1σ band under the Best line (the line can sit off-center: the sum of medians is not the median of the sum under asymmetric σ), the dashboard table gains P16/P84 columns. Deliberately **not** modeled: schedule risk — due dates are treated as certain, the band is cost risk accruing along the planned schedule. |
 | D19 | 2026-12-01 | WBS cost-growth Sankey: an optional costs-table `WBS` column (`[budget].wbs_column`, default "WBS") groups simulated specs into WBS elements; `_wbs_sankey` computes each lane's baseline (sum of Best) and 2σ cost as the **97.7th percentile of its specs' summed draws** — within-lane correlation and $0 clipping exact, not quadrature — and `mc_plots.sankey_chart` draws the two-column Sankey (smoothstep-eased ribbons, single accent hue, direct labels both sides; Altair has no sankey mark, so the ribbons are computed area polygons in the D16 pipeline, exported as `mc_charts/sankey.*`). Blank or absent WBS → one lane per spec. The chart states both the stacked per-lane 2σ total and the correlated total's 97.7th percentile, which is smaller: quantiles don't add, and hiding that invites double-counted margin. Round-percentile convention follows p16/p84 (2σ = 97.7). |
+| D20 | 2026-12-02 | ECCNs on the compiled BOM: an optional costs-table `ECCN` column (`[budget].eccn_column`, default "ECCN") classifies each procurement package, and `apply_eccn` stamps it onto every covered BOM row (subtree coverage, the same nearest-spec'd-ancestor rule as costing) before the BOM page and BOM workbook render — both gain an ECCN column, appended to the generic extra-columns path so it is searchable and needs no template change. Absent column → no column and no warning (the compiled BOM is byte-identical); rows with no covering spec or a blank cell stay blank, and the build log prints the classified/total count. ECCN stays out of the diff key set so historical comparisons are unaffected. Each ECCN also hyperlinks to its CCL definition via `[links].eccn_url_template` (`{eccn}` placeholder; default: the eCFR 15 CFR 774 Supp. 1 appendix with a `#:~:text=` fragment that scrolls to the entry; empty disables) on the BOM page, the BOM workbook, and the Budget sheet — EAR99, not being a CCL entry, lands on the list unmatched, documented rather than special-cased. This promotes ECCN from the §10 passthrough wishlist, but sourced from the committed costs table rather than a PDM variable, per D14's decoupling. |
+| D21 | 2026-12-02 | One documentation site: the Sphinx build (docs/Makefile, conf.py, rtd theme, linkcheck) is removed and docsify under `/guide/` is the single rendered edition — chosen by the owner's criterion of fewest lines in the repository (the Sphinx machinery was ~200 tracked lines plus CI steps; docsify's vendored bundles are minified single-line files). The Edit-on-GitHub affordance survives as a ~10-line docsify `beforeEach` plugin appending an edit link to every page (root Markdown files are the true sources; home.md maps to docsify/home.md). Retired with Sphinx: the `linkcheck --fail-on-warning` CI gate — external links in the docs are no longer verified on every push. |

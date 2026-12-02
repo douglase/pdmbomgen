@@ -14,4 +14,3 @@
   - [Enterprise dashboard](../dashboard.html ':ignore')
   - [Carruthers FUVC BOM](../examples/carruthers/index.html ':ignore')
   - [Carruthers FUVC dashboard](../examples/carruthers/dashboard.html ':ignore')
-- [Sphinx edition](../docs/ ':ignore')

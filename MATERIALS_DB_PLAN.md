@@ -46,27 +46,20 @@ The goal: let a generated BOM carry those properties for each part's
 material, sourced from that database, without breaking bomgen's current
 "reads a file, writes a file, touches no network" model.
 
-## What the materials_database actually exposes
+## What the materials_database exposes (the parts bomgen's story touches)
 
-Read from the repo (`server/routes/*.js`, `server/models/material.js`):
+Verified from that repository's `server/routes/*.js` and
+`server/models/material.js`:
 
-- **REST API with unauthenticated read endpoints** (only writes need Google
-  OAuth + admin role):
-  - `GET /export/raw-json` → the whole non-deleted collection as one JSON
-    document. The ideal bulk-sync source.
-  - `GET /materials/` (all), `GET /materials/name/:name` (exact),
-    `GET /materials/search?Material=<text>` (regex over **both** `Material`
-    and `Material_Synonyms`).
-- **Schema** (`server/models/material.js`): each material has a unique
-  `Material` name, `Material_Synonyms: [String]`, `Specification: [String]`,
-  `UNS_Designation`, `Manufacturer`, `Part_Number`, and `Properties` — a
-  **Map of `{ value, unit, reference }`** objects. Real property keys
-  include `Density_kg/m3`, `Elastic_Modulus_gpa`, `Poissons_ratio`,
-  `CTE_u/k`, `Thermal_Conductivity_W/mK`, `Specific_Heat_J/gC`,
-  `Tensile_Strength_mpa`, `Yield_Strength_mpa`, `Total_mass_loss` (TML),
-  `Collected_volatile_condensed_mass` (CVCM), `Tg_deg_c`.
-- **A SolidWorks material export already exists**: `GET /export/solidworks`
-  emits a `.sldmat` file (`server/utils/solidworksExport.js`).
+- `GET /export/raw-json` — the whole collection as one JSON document,
+  unauthenticated: the bulk source this plan builds on.
+- Each material has a unique `Material` name, `Material_Synonyms`
+  (both matched by bomgen), and `Properties` — a map of
+  `{ value, unit, reference }` objects whose real keys include
+  `Density_kg/m3`, `CTE_u/k`, `Tensile_Strength_mpa`,
+  `Total_mass_loss` (TML), `Collected_volatile_condensed_mass` (CVCM).
+- `GET /export/solidworks` emits a `.sldmat` file — the enabler for
+  Path B below.
 
 ## Two complementary paths (not either/or)
 
@@ -104,7 +97,17 @@ imported into the SolidWorks material library, assigning real materials
 for whatever PDM ends up carrying. This is a CAD/PDM-admin workflow choice,
 complementary to Path A.
 
-## Stage B design (bomgen side — the buildable part)
+## Stage B design (historical record — implementation deviated)
+
+*(Historical: the design Stage B started from, kept for the record.
+The implementation deviated in three ways, and the code plus "How it
+works today" above are authoritative: the cache file is the raw
+`/export/raw-json` **array** itself — a `{"materials": [...]}` wrapper
+is tolerated, but the keyed cache with `alias_of` entries sketched
+below was never built; synonyms are indexed directly from each
+document. `[materials].properties` defaults to `[]`, not a preset key
+list. And enrichment is the separate `enrich_materials()` pass after
+`derive()`, not a change to `derive()` itself.)*
 
 ### Cache file format
 JSON at `cfg["materials"]["cache_file"]`, keyed by normalized material name;
@@ -183,10 +186,11 @@ cache file → V8 + blanks, other outputs still written; **regression guard**:
 tests unaffected; a unit test of `material_cache_key()` normalization; and an
 Excel+HTML render test asserting the labeled column + value appear in both.
 
-## Open items before implementing
-- **Materials server URL + reachability** — the one real unknown. Reads need
-  no auth, so once the hostname is known and the sync host can reach it,
-  Stage A works. (IT / infra question.)
+## Open items (Stage A only — Stage B is shipped)
+- **Materials server URL + reachability** — the one real unknown if a
+  Stage A sync script is ever wanted. Reads need no auth, so once the
+  hostname is known and the sync host can reach it, Stage A works.
+  (IT / infra question; moot while the export JSON is committed by hand.)
 - **Whether to pursue Path B in parallel** — importing the `.sldmat` into the
   CAD material library is a CAD/PDM-admin decision; it could reduce or remove
   the need for Path A depending on how much ends up in PDM directly.

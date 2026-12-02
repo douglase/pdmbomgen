@@ -84,11 +84,16 @@ DATA.extraCols.forEach(c => { const th = document.createElement("th"); th.textCo
 
 const tb = document.getElementById("tb");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+// ECCN cells link to the classification's definition (D20); -1 = plain text
+const ECCN_I = DATA.eccnTemplate ? DATA.extraCols.indexOf("ECCN") : -1;
 function render() {
   tb.innerHTML = rows.map(r => {
     const pad = 14 * r.depth;
     const tg = r.hasKids ? `<span class="tg" data-p="${r.path}">${r.open ? "▾" : "▸"}</span>` : `<span class="tg"></span>`;
-    const extras = r.extra.map(v => `<td>${esc(v)}</td>`).join("");
+    const extras = r.extra.map((v, i) =>
+      i === ECCN_I && v
+        ? `<td><a href="${esc(DATA.eccnTemplate.replace("{eccn}", encodeURIComponent(v)))}" target="_blank" rel="noopener" title="definition on the Commerce Control List">${esc(v)}</a></td>`
+        : `<td>${esc(v)}</td>`).join("");
     // linkify the filename inside the Part Name (e.g. "Base (NCC-FP005.SLDPRT)")
     let nameHtml = esc(r.name);
     if (r.fileUrl && r.file) {

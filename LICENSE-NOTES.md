@@ -17,10 +17,15 @@ file carries an `SPDX-License-Identifier: MIT` header.
 | [openpyxl](https://pypi.org/project/openpyxl/) | MIT | Runtime (declared in `pyproject.toml`) | Read the `LICENCE.rst` bundled in the installed distribution directly, not just package metadata |
 | [et_xmlfile](https://pypi.org/project/et-xmlfile/) | MIT | Runtime (transitive — a dependency of openpyxl; not declared directly in `pyproject.toml` but present at install time) | Same — read its bundled `LICENCE.rst` |
 | [pytest](https://pypi.org/project/pytest/) | MIT | Test-only (`[project.optional-dependencies].test`) | Read the `LICENSE` bundled in the installed distribution directly |
+| [numpy](https://pypi.org/project/numpy/) | BSD-3-Clause (with 0BSD/MIT/Zlib/CC0 components) | Optional (`[mc]` extra: Monte Carlo) | `License-Expression` metadata of the installed distribution |
+| [altair](https://pypi.org/project/altair/) | BSD-3-Clause | Optional (`[mc]` extra: charts) | License classifier + bundled license text of the installed distribution |
+| [vl-convert-python](https://pypi.org/project/vl-convert-python/) | BSD-3-Clause | Optional (`[mc]` extra: offline chart rendering) | `License-Expression` metadata of the installed distribution |
 
-All runtime and test dependencies are MIT, fully compatible with this
-project's own MIT license — there is no dependency-license conflict to
-manage.
+The required runtime and test dependencies are MIT; the optional `[mc]`
+extra adds BSD-3-Clause packages. All are permissive and compatible with
+this project's own MIT license — there is no dependency-license conflict
+to manage. (These are install-time dependencies, never vendored, so the
+repository-tree license scan in §6 is unaffected.)
 
 ## 3. Original code
 
@@ -52,10 +57,10 @@ provenance of its own.
 
 ## 5. Fonts / vendored assets
 
-`bomgen/template.html` — the only HTML this project generates — uses
-system font stacks only (no `@font-face`, no bundled or CDN-loaded
-fonts) and inline Unicode glyphs (▾ ▸ ⚠ ⬇) in place of icon fonts or
-images. Generated pages therefore vendor nothing.
+The pages this project generates (`bomgen/template.html` and
+`bomgen/dashboard.html`) use system font stacks only (no `@font-face`,
+no bundled or CDN-loaded fonts) and inline Unicode glyphs (▾ ▸ ⚠ ⬇) in
+place of icon fonts or images. Generated pages therefore vendor nothing.
 
 `docsify/vendor/` is the one vendored directory in the repository. It
 holds the client-side docsify documentation site served under `/guide/`
@@ -75,7 +80,7 @@ MIT-licensed dependencies (e.g. marked, tinydate) per its own build.
 
 ## 6. Enforced license scanning
 
-Every push and pull request runs a pinned [scancode-toolkit](https://github.com/aboutcode-org/scancode-toolkit)
+Every pull request and every push to main runs a pinned [scancode-toolkit](https://github.com/aboutcode-org/scancode-toolkit)
 scan over the tree (`.github/workflows/scancode.yml`). Its JSON report is
 checked against an explicit allowlist in
 `scripts/check_scancode_allowlist.py`; any detected license key outside

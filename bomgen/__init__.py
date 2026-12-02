@@ -78,6 +78,19 @@ DEFAULT_CONFIG = {
         # URL template for linking a spec document on the budget dashboard;
         # "{spec}" -> the (URL-encoded) spec reference. Empty -> no links.
         "spec_url_template": "",
+        # URL template for linking each ECCN (D20) to its definition;
+        # "{eccn}" -> the (URL-encoded) classification. The default is the
+        # Commerce Control List (15 CFR 774 Supp. 1) on the eCFR, with a
+        # text fragment that scrolls to the ECCN's entry in browsers that
+        # support it. BIS's EAR page works too:
+        #   https://www.bis.gov/regulations/ear/774
+        # NOTE: EAR99 is a designation for items NOT on the CCL, so its
+        # link lands on the list without a matching entry. Empty -> ECCNs
+        # render as plain text.
+        "eccn_url_template": (
+            "https://www.ecfr.gov/current/title-15/subtitle-B/chapter-VII/"
+            "subchapter-C/part-774/appendix-Supplement%20No.%201%20to%20"
+            "Part%20774#:~:text={eccn}"),
     },
     "materials": {
         # Enrich rows with properties from a committed materials-database
@@ -149,6 +162,11 @@ DEFAULT_CONFIG = {
         # rendered when the Monte Carlo runs. Specs with a blank cell (or
         # no such column) each form their own lane.
         "wbs_column": "WBS",
+        # Export control (D20): an optional costs-table column holding each
+        # spec's ECCN. When present, every BOM row covered by a spec
+        # inherits its ECCN, and the compiled BOM page and BOM workbook
+        # gain an ECCN column (subtree coverage, same rule as costing).
+        "eccn_column": "ECCN",
     },
 }
 
@@ -190,6 +208,7 @@ class BomNode:
     material_props: dict = field(default_factory=dict)
     specs: list = field(default_factory=list)  # spec refs listed on this row
     spec: str = ""                             # primary (first) spec ref
+    eccn: str = ""                             # from the covering spec (D20)
     diff: str = ""                             # ""|"changed"|"added" vs prev
 
 
@@ -777,6 +796,39 @@ def apply_spec_table(root: BomNode, table: dict[str, dict],
             f"{len(overrode)} file(s) (e.g. {examples}) — the committed "
             "table is authoritative")
     return orphans
+
+
+def apply_eccn(root: BomNode, costs: dict, cost_cols: list[str],
+               bcfg: dict) -> int | None:
+    """Stamp each BOM row's ECCN from its covering spec (D20). The costs
+    table's ECCN column ([budget].eccn_column, default "ECCN") classifies
+    the procurement package; coverage follows the budget rule — a node's
+    effective spec is its own, else the nearest spec'd ancestor's — so a
+    quoted weldment's pieces inherit the weldment's ECCN. Returns the
+    number of rows classified, or None when the column is absent (the
+    compiled BOM then gains no ECCN column at all). Rows with no covering
+    spec, or whose spec has no costs row or a blank cell, stay blank."""
+    ecol_cfg = bcfg.get("eccn_column", "ECCN")
+    ecol = next((h for h in (cost_cols or [])
+                 if _spec_key(h) == _spec_key(ecol_cfg)), None)
+    if ecol is None:
+        return None
+    classified = 0
+
+    def visit(n: BomNode, covering: str) -> None:
+        nonlocal classified
+        spec = n.spec or covering
+        if n.parent is not None and spec:
+            c = costs.get(_spec_key(spec))
+            v = (c.get("extra", {}).get(ecol, "") if c else "").strip()
+            if v:
+                n.eccn = v
+                classified += 1
+        for ch in n.children:
+            visit(ch, spec)
+
+    visit(root, "")
+    return classified
 
 
 def _parse_due(s: str) -> str | None:
@@ -1376,6 +1428,10 @@ def write_budget_xlsx(rollup: dict, cfg: dict, src_name: str, out: Path,
     # passthrough columns from the costs file (e.g. the export-control set)
     # sit between Note and the Spec Document link, in file order
     xcols = rollup.get("costCols", [])
+    # the ECCN column's values hyperlink to their CCL definition (D20)
+    eccn_hdr = next((h for h in xcols if _spec_key(h) == _spec_key(
+        cfg.get("budget", {}).get("eccn_column", "ECCN"))), None)
+    eccn_tmpl = cfg.get("links", {}).get("eccn_url_template", "")
     b_headers = (["Spec", "Line Items", "Total Qty", "WAG", "ROM", "Quote",
                   "Best", "Note"] + xcols + ["Spec Document"])
     ncols = len(b_headers)
@@ -1424,6 +1480,11 @@ def write_budget_xlsx(rollup: dict, cfg: dict, src_name: str, out: Path,
                 c = bs.cell(row=r, column=9 + off, value=val)
                 if val.startswith(("http://", "https://")):
                     c.hyperlink = val  # e.g. the GitLab issue link (D17)
+                    c.font = Font(name=fontname, size=10, color="0563C1",
+                                  underline="single")
+                elif h == eccn_hdr and eccn_tmpl:
+                    c.hyperlink = eccn_tmpl.replace(
+                        "{eccn}", quote(val, safe=""))
                     c.font = Font(name=fontname, size=10, color="0563C1",
                                   underline="single")
         for j in range(2, 9 + len(xcols)):
@@ -1570,8 +1631,14 @@ def write_excel(root: BomNode, cfg: dict, out: Path,
     def L(idx):  # 0-based logical index -> letter
         return get_column_letter(first + idx)
 
-    headers = ["Level", "Abbreviated Part Number", "Part Name", "Description",
-               "COTS", "Qty (Assembly)", "Qty (Total)"] + passthrough + mat_headers
+    # ECCNs stamped from the covering specs (D20) add one more column,
+    # each value hyperlinked to its CCL definition when the template is set
+    eccn_on = any(n.eccn for n in nodes)
+    eccn_tmpl = (cfg.get("links", {}).get("eccn_url_template", "")
+                 if eccn_on else "")
+    headers = (["Level", "Abbreviated Part Number", "Part Name", "Description",
+                "COTS", "Qty (Assembly)", "Qty (Total)"] + passthrough
+               + mat_headers + (["ECCN"] if eccn_on else []))
     total_cols = n_mark + len(headers)
 
     # ---- data-quality banner (rows 2-5 are blank in the template, so the
@@ -1673,10 +1740,11 @@ def write_excel(root: BomNode, cfg: dict, out: Path,
                 ws[f"{L(i)}{r}"] = "X"
         else:
             ws[f"{L(n.depth - 1)}{r}"] = "X"
-        vals = [n.depth, n.part_number, n.display_name, desc, n.cots,
-                n.qty, n.qty_total] + [
-                    (n.raw.get(p) or "").strip() for p in passthrough] + [
-                    n.material_props.get(p, "") for p in mat_props]
+        vals = ([n.depth, n.part_number, n.display_name, desc, n.cots,
+                 n.qty, n.qty_total]
+                + [(n.raw.get(p) or "").strip() for p in passthrough]
+                + [n.material_props.get(p, "") for p in mat_props]
+                + ([n.eccn] if eccn_on else []))
         diff_fill = (PatternFill("solid", fgColor=DIFF_GREEN)
                      if n.diff else None)
         for j, v in enumerate(vals):
@@ -1685,6 +1753,12 @@ def write_excel(root: BomNode, cfg: dict, out: Path,
             c.font = F(14 if n.depth == 0 else 11, n.is_assembly)
             if diff_fill:
                 c.fill = diff_fill
+        if eccn_tmpl and n.eccn:  # ECCN is the last logical column (D20)
+            c = ws[f"{L(n_mark + len(vals) - 1)}{r}"]
+            c.hyperlink = eccn_tmpl.replace("{eccn}", quote(n.eccn, safe=""))
+            c.font = Font(name=fontname, size=(14 if n.depth == 0 else 11),
+                          bold=n.is_assembly, color="0563C1",
+                          underline="single")
         if n.file_url:
             # Part Name is logical column index 2; make the whole cell a
             # hyperlink to the PDM viewer (xlsx can't link a substring).
@@ -1703,7 +1777,8 @@ def write_excel(root: BomNode, cfg: dict, out: Path,
     for i in range(n_mark):
         ws.column_dimensions[L(i)].width = 5.3
     for j, w in enumerate([9, 26, 62, 55, 8, 15, 12]
-                          + [14] * len(passthrough) + [14] * len(mat_props)):
+                          + [14] * len(passthrough) + [14] * len(mat_props)
+                          + ([12] if eccn_on else [])):
         ws.column_dimensions[L(n_mark + j)].width = w
     ws.freeze_panes = "B18"
     ws.auto_filter.ref = f"{L(n_mark)}17:{L(total_cols - 1)}{r - 1}"
@@ -1740,8 +1815,14 @@ def write_html(root: BomNode, cfg: dict, src_name: str, out: Path,
     mat_props = list(matcfg.get("properties", [])) if matcfg.get("enabled") else []
     mat_headers = [matcfg.get("labels", {}).get(p, p.replace("_", " "))
                    for p in mat_props]
-    extra_cols = passthrough + mat_headers
     nodes = preorder(root)
+    # ECCNs stamped from the covering specs (D20) render as one more
+    # extra column — searchable like any passthrough column, each value
+    # linked to its CCL definition when [links].eccn_url_template is set
+    eccn_on = any(n.eccn for n in nodes)
+    eccn_tmpl = (cfg.get("links", {}).get("eccn_url_template", "")
+                 if eccn_on else "")
+    extra_cols = passthrough + mat_headers + (["ECCN"] if eccn_on else [])
     data = [{
         "path": n.path, "depth": n.depth, "pn": n.part_number,
         "name": n.display_name,
@@ -1750,13 +1831,15 @@ def write_html(root: BomNode, cfg: dict, src_name: str, out: Path,
         "state": n.state, "asm": n.is_assembly,
         "file": n.filename, "fileUrl": n.file_url, "diff": n.diff,
         "extra": [(n.raw.get(p) or "").strip() for p in passthrough]
-                 + [n.material_props.get(p, "") for p in mat_props],
+                 + [n.material_props.get(p, "") for p in mat_props]
+                 + ([n.eccn] if eccn_on else []),
     } for n in nodes]
 
     tmpl = Path(__file__).with_name("template.html").read_text(encoding="utf-8")
     page = (tmpl
             .replace("/*__DATA__*/", json.dumps(
-                {"rows": data, "extraCols": extra_cols}, ensure_ascii=False))
+                {"rows": data, "extraCols": extra_cols,
+                 "eccnTemplate": eccn_tmpl}, ensure_ascii=False))
             .replace("__TITLE__", html.escape(proj["title_line"]))
             .replace("__SYSTEM__", html.escape(proj["system_name"]))
             .replace("__ASSY__", html.escape(proj["assembly_number"]))
@@ -2159,6 +2242,7 @@ def main(argv=None) -> int:
     bcfg = cfg.get("budget", {})
     costs = None
     cost_cols: list[str] = []
+    eccn_count: int | None = None
     external_specs = False
     orphans: dict = {"specs": [], "costs": []}
     # config-given table paths resolve relative to the config file, so a
@@ -2186,6 +2270,9 @@ def main(argv=None) -> int:
         if costs_path is not None:
             if costs_path.is_file():
                 costs, cost_cols = read_cost_table(costs_path, warnings)
+                # D20: stamp per-row ECCNs from the covering specs so the
+                # compiled BOM (page + workbook) carries them
+                eccn_count = apply_eccn(root, costs, cost_cols, bcfg)
             else:
                 warnings.append(f"V16: costs file not found: {costs_path} — "
                                 "budget outputs carry no dollars")
@@ -2200,6 +2287,13 @@ def main(argv=None) -> int:
     if not a.quiet:
         for w in warnings:
             print(f"warning: {w}", file=sys.stderr)
+        if eccn_count is not None:
+            total = sum(1 for n in preorder(root) if n.parent is not None)
+            print(f"info: eccn: {eccn_count}/{total} BOM row(s) classified "
+                  f"from the costs table's "
+                  f"'{bcfg.get('eccn_column', 'ECCN')}' column via covering "
+                  "specs; blank rows have no covering spec, or their spec "
+                  "has no ECCN", file=sys.stderr)
         if rollup is not None:
             # answer "why are there no spec doc links?" straight from the
             # build log: which config was read, what the template resolved

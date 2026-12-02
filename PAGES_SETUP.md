@@ -15,16 +15,19 @@ deploys them together:
 _site/  (GitHub)  or  public/  (GitLab)
 ├── index.html                   # the interactive BOM page
 ├── <input-stem>_BOM.xlsx        # the Excel BOM, linked by the button
-├── docs/                        # this documentation as a Sphinx site
-├── guide/                       # the same docs as a docsify site
+├── dashboard.html               # BUILD_DASHBOARD=1: the budget dashboard
+├── <input-stem>_Budget.xlsx     #   …and the budget workbook
+├── mc_charts/                   #   …and each chart as .vl.json/.svg/.png
+├── v/<tag>/                     # BUILD_HISTORY=1: one page set per git tag
+├── guide/                       # this documentation as a docsify site
 │                                #   (scripts/build_docsify.sh; its landing
 │                                #   page links every compiled example)
 └── examples/carruthers/         # the compiled Carruthers FUVC example
 ```
 
-The `docs/`, `guide/`, and `examples/carruthers/` entries are extra
-steps in this repository's own CI files; a downstream BOM repository
-that only calls `build_pages.sh` publishes just the page and workbook.
+The `guide/` and `examples/carruthers/` entries are extra steps in this
+repository's own CI files; a downstream BOM repository that only calls
+`build_pages.sh` publishes just the page and workbook.
 
 The download button is a plain relative link to the file next to the
 page, so the same page works on GitHub Pages, GitLab Pages, a file share,
@@ -35,10 +38,8 @@ If you host the workbook somewhere else, generate the page with
 `--xlsx-url <URL>` to point the button there. If bomgen writes a page
 with no known workbook location, the button removes itself.
 
-Both pipelines run the test suite before building, and both publish the
-example BOM (`examples/NCC-1701_pdmout.csv`) by default. **Edit
-`BOM_INPUT` and `BOM_CONFIG` in the CI file to publish your real BOM.**
-The input CSV or XML must be committed to the repository.
+Both pipelines run the test suite before building. The input CSV or XML
+must be committed to the repository.
 
 ## Set up GitHub Pages
 _From push to live URL with the included workflow._
@@ -113,12 +114,28 @@ Notes:
 - On self-managed GitLab, an administrator must have configured Pages
   (`pages_external_url` in `gitlab.rb`); everything else is identical.
 
-## Optional site features
-_Environment toggles for the dashboard and historical versions._
+## Environment variables
+_Everything the build reads, set in the CI configuration's `env:` or
+`variables:` block; this section is the single reference for them._
 
-`scripts/build_pages.sh` honors two environment toggles, set in the CI
-configuration's `env:` or `variables:` block. Both are on for this
-repository's demo.
+- `BOM_INPUT`, `BOM_CONFIG` — which committed export and configuration
+  file CI publishes (defaults: the NCC-1701 example).
+- `BUILD_DASHBOARD`, `BUILD_HISTORY` — the feature toggles below.
+- `PDMBOMGEN_PAT` (GitHub) / `PDMBOMGEN_TOKEN` (GitLab) — token for
+  installing pdmbomgen when its repository is private. Read by the
+  template repositories' CI configs, not by this repository's.
+- `BUDGET_REPO_PROJECT` — GitLab path of a budget repository to trigger
+  on BOM pushes. Read by the vault template's `trigger_budget_rebuild`
+  CI job, not by `build_pages.sh`.
+- `BOM_SOURCE_REV`, `BOM_SOURCE_URL`, `BOM_PREV_FILE` — provenance and
+  diff overrides when the input lives in a cloned repository (set
+  automatically by the budget-repository CI).
+
+## Optional site features
+_The two feature toggles, in detail._
+
+`scripts/build_pages.sh` honors two environment toggles. Both are on
+for this repository's demo.
 
 - **`BUILD_DASHBOARD=1`** also publishes the budget dashboard
   (`dashboard.html`) and the budget workbook next to the BOM page. Spec

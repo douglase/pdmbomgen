@@ -2,6 +2,7 @@
 _Converts SOLIDWORKS PDM Professional BOM exports into shareable Excel, HTML, and budget reports for UASAL projects._
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Tests](https://github.com/douglase/pdmbomgen/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/douglase/pdmbomgen/actions/workflows/tests.yml)
 [![License scan](https://github.com/douglase/pdmbomgen/actions/workflows/scancode.yml/badge.svg?branch=main)](https://github.com/douglase/pdmbomgen/actions/workflows/scancode.yml) **[Main Branch]**
 
 > [!Important]
@@ -26,7 +27,9 @@ From one PDM export, bomgen produces:
 _What must be installed, and what pip installs for you._
 
 - Python 3.11 or later (the standard-library `tomllib` is required).
-- [openpyxl](https://openpyxl.readthedocs.io/) — the only runtime dependency; pip installs it automatically.
+- [openpyxl](https://openpyxl.readthedocs.io/) — the only required runtime dependency; pip installs it automatically.
+- numpy, [Altair](https://altair-viz.github.io/), and vl-convert — Monte Carlo cost risk and charts only;
+  installed by `pip install "pdmbomgen[mc]"`.
 - [pytest](https://docs.pytest.org/en/stable/) — tests only; installed by `pip install ".[test]"`.
 
 ## Installation
@@ -62,15 +65,11 @@ python -m bomgen examples/NCC-1701_pdmout.csv --both
 ```
 
 ### Environment variables
-_Variables the CI build script reads; none are needed for local command-line use._
+_Variables the CI configurations and templates read; none are needed for local command-line use._
 
-- `BOM_INPUT`, `BOM_CONFIG`: which export and configuration file CI publishes.
-- `BUILD_DASHBOARD=1`: also publish the budget dashboard and workbook.
-- `BUILD_HISTORY=1`: rebuild every git tag into `v/<tag>/` with a version dropdown.
-- `PDMBOMGEN_PAT` (GitHub) / `PDMBOMGEN_TOKEN` (GitLab): token for installing pdmbomgen when this repository is private.
-- `BUDGET_REPO_PROJECT`: GitLab path of a budget repository to trigger on BOM pushes.
-- `BOM_SOURCE_REV`, `BOM_SOURCE_URL`, `BOM_PREV_FILE`: provenance and diff overrides when the input lives in a cloned repository
-  (set automatically by the budget-repository CI).
+`BOM_INPUT` and `BOM_CONFIG` choose which export and configuration CI
+publishes; the full list (feature toggles, tokens, provenance overrides)
+is in [`PAGES_SETUP.md`](PAGES_SETUP.md) §Environment variables.
 
 ## Usage
 _The smallest working example; the guides have the rest._
@@ -109,12 +108,11 @@ _Each feature is off until configured; each links its own guide._
 - **Budget by specification** — group parts into procurement categories and attach WAG/ROM/Quote estimates
   and export-control facts from two version-controlled CSV tables,
   then publish the rollup with `--budget --dashboard`.
-  An `Uncertainty` column (`20%`, `+30%/-10%` — 1σ around Best as the
-  median) adds a **Monte Carlo cost-risk rollup** with `--mc`: a
-  median-±1σ headline with P70, an S-curve, variance-driver charts, and
-  a baseline→2σ Sankey by WBS element (optional `WBS` column)
-  (`pip install "pdmbomgen[mc]"`).
-  Worked examples: [`BUDGET_GUIDE.md`](BUDGET_GUIDE.md); rollout plan: [`BUDGET_PLAN.md`](BUDGET_PLAN.md).
+  Optional columns add a Monte Carlo cost-risk rollup with charts
+  (`--mc`, `pip install "pdmbomgen[mc]"`), a spend timeline from GitLab
+  issue due dates, a WBS cost-growth Sankey, and CCL-linked ECCNs on the
+  compiled BOM.
+  The full reference with worked examples: [`BUDGET_GUIDE.md`](BUDGET_GUIDE.md).
 - **Change highlighting and history** — `--diff-against PREV.csv` highlights changed and added rows green in every output;
   `BUILD_HISTORY=1` in CI rebuilds every git tag with yellow historical styling and a version dropdown.
 - **Material properties** — enrich rows with density, CTE, outgassing, and other properties
@@ -134,16 +132,24 @@ _Both CI configurations compile and deploy the reports on every push._
 Both run the tests, call [`scripts/build_pages.sh`](scripts/build_pages.sh), and publish the example BOM by default;
 point `BOM_INPUT` and `BOM_CONFIG` at your own export.
 Step-by-step instructions: [`PAGES_SETUP.md`](PAGES_SETUP.md).
-The same build renders this documentation twice on the published site:
-as a Sphinx site
-(in the [UASAL Development Guide](https://uasal.github.io/uasal_development_guide/)'s theme and configuration,
-with Edit on GitHub buttons)
-under `/docs/` — see [`docs/`](docs/) —
-and as a [docsify](https://docsify.js.org/) site under `/guide/`
-(fully self-contained, vendored assets, no CDN — see [`docsify/`](docsify/)),
+The same build renders this documentation as a
+[docsify](https://docsify.js.org/) site under `/guide/`
+(fully self-contained, vendored assets, no CDN,
+an Edit-on-GitHub link on every page — see [`docsify/`](docsify/)),
 whose landing page links every compiled example,
 including the [Carruthers FUVC mockup](examples/carruthers/) built under
 `/examples/carruthers/`.
+
+### Documentation map
+_Which document answers which question._
+
+- New to the tool? This README, then the published guide (`/guide/` on the Pages site).
+- Setting up the budget? → [`BUDGET_GUIDE.md`](BUDGET_GUIDE.md)
+- Maintaining the budget sheets in Excel, no developer tools? → [`BUDGET_TUTORIAL.md`](BUDGET_TUTORIAL.md)
+- Publishing to Pages? → [`PAGES_SETUP.md`](PAGES_SETUP.md)
+- How it all works and why? → [`BOMGEN_DESIGN.md`](BOMGEN_DESIGN.md) (decision log included)
+- Rollout and deferred work? → [`BUDGET_PLAN.md`](BUDGET_PLAN.md), [`MATERIALS_DB_PLAN.md`](MATERIALS_DB_PLAN.md)
+- Licensing and data provenance? → [`LICENSE-NOTES.md`](LICENSE-NOTES.md)
 
 ### Command-line reference
 
@@ -162,8 +168,8 @@ bomgen INPUT.{csv|xml} [-c bomgen.toml] [--xlsx [OUT]] [--html [OUT]] [--both]
 `python -m bomgen …` works identically from a clone.
 The provenance flags are normally supplied by `scripts/build_pages.sh`, not typed by hand.
 When `--both` writes both files into one directory,
-the web page's **Download Excel** button links the workbook by relative filename automatically;
-`--xlsx-url` overrides the target, and the button removes itself when no workbook location is known.
+the web page's **Download Excel** button links the workbook by relative filename automatically
+(details and overrides: [`PAGES_SETUP.md`](PAGES_SETUP.md)).
 
 -------
 
@@ -180,7 +186,7 @@ _Quick overview of how to add or change content in this repository._
    following the [git-flow guide](https://uasal.github.io/uasal_development_guide/git/git-flow-guide.html).
 3. Make the change; run the local tests below.
    When derivation rules change, update [`BOMGEN_DESIGN.md`](BOMGEN_DESIGN.md) in place —
-   it is the living design record (input-format findings, the decision log D1–D14, data-flow diagrams, open items).
+   it is the living design record (input-format findings, the decision log, data-flow diagrams, open items).
 4. Open a draft pull request, fill in the description, and link the issue.
 5. Squash and merge once approved.
 
@@ -217,7 +223,6 @@ MIT — see [LICENSE](LICENSE).
 Third-party dependency licenses, example-data provenance, and the automated license-scan safeguard
 are documented in [LICENSE-NOTES.md](LICENSE-NOTES.md).
 
-**NOTE:** [`examples/NCC-1701_pdmout.csv`](examples/NCC-1701_pdmout.csv) is a sanitized,
-Star Trek–themed copy of a real PDM export;
-its structure, sparsity, and defects (including the Excel-mangled `2.10` item) are preserved verbatim.
+**NOTE:** [`examples/NCC-1701_pdmout.csv`](examples/NCC-1701_pdmout.csv) is a sanitized
+copy of a real PDM export — provenance details in [LICENSE-NOTES.md](LICENSE-NOTES.md) §4.
 This project was largely written with Claude Code (AI assistance disclosure).

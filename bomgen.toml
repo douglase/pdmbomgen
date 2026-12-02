@@ -58,7 +58,9 @@ spec_separator = ";"
 # over the export's specs column). costs_file is the spec-level cost model
 # ("Spec,WAG,ROM,Quote[,Note]"; Best = Quote, else ROM, else WAG) — it
 # prefills the budget workbook and puts Best-dollar totals on the dashboard.
-# Paths are relative to where bomgen runs (the repo root in CI).
+# Paths are relative to THIS file (so historical tag rebuilds read each
+# tag's own tables); the --specs-csv/--costs-csv CLI overrides resolve
+# from the working directory as typed.
 specs_file = "examples/NCC-1701_specs.csv"
 costs_file = "examples/NCC-1701_costs.csv"
 # Monte Carlo cost-risk rollup (design D15): Best is the median; the costs

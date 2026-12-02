@@ -34,11 +34,24 @@
         placeholder: 'Search the guide',
         depth: 3,
         // Explicit list: 'auto' would also fetch the sidebar's external
-        // links (e.g. ../docs/) as Markdown routes and 404.
+        // links (e.g. ../index.html) as Markdown routes and 404.
         paths: ['/', '/README', '/BUDGET_GUIDE', '/BUDGET_TUTORIAL',
                 '/PAGES_SETUP', '/BUDGET_PLAN', '/MATERIALS_DB_PLAN',
                 '/BOMGEN_DESIGN', '/LICENSE-NOTES'],
       },
+      plugins: [
+        // Edit-on-GitHub on every page (the docs' true sources are the
+        // repository's root Markdown files; home.md lives in docsify/)
+        function (hook, vm) {
+          hook.beforeEach(function (md) {
+            var f = vm.route.file;
+            if (!f || f.slice(-3) !== '.md') return md;
+            var src = f === 'home.md' ? 'docsify/home.md' : f;
+            return md + '\n\n----\n\n[&#9998; Edit this page on GitHub]' +
+              '(https://github.com/douglase/pdmbomgen/edit/main/' + src + ')\n';
+          });
+        },
+      ],
     };
   </script>
   <script src="vendor/docsify.min.js"></script>

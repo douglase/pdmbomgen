@@ -102,20 +102,36 @@ How costing works:
   *Existing Publication*, *Rationale*, *Vendor* —
   but any column works:
   add `Lead Time` to the CSV and a Lead Time column appears, with no configuration change.
+- **An `ECCN` column classifies the compiled BOM itself** (rename it with
+  `[budget].eccn_column`). Each spec's ECCN stamps every BOM row the spec
+  covers — a quoted assembly's pieces inherit the assembly's ECCN — and the
+  BOM page and BOM workbook gain an ECCN column, searchable like any other.
+  Rows with no covering spec, or whose spec has a blank cell, stay blank;
+  the build log counts what was classified
+  (`info: eccn: 17/18 BOM row(s) classified …`).
+  Each ECCN links to its definition on the Commerce Control List —
+  by default the eCFR's 15 CFR 774 Supplement No. 1
+  (`https://www.ecfr.gov/current/title-15/…/part-774/appendix-…`,
+  with a text fragment that scrolls to the entry) —
+  on the BOM page, in the BOM workbook, and in the Budget sheet.
+  Point `[links].eccn_url_template` (`{eccn}` placeholder) somewhere else,
+  such as `https://www.bis.gov/regulations/ear/774`, or set it empty for
+  plain text. NOTE: EAR99 designates items *not* on the CCL, so its link
+  lands on the list without a matching entry.
 
 -------
 
 ## Step 2b: Add uncertainties (optional)
 _One more costs.csv column turns the budget into a cost-risk model._
 
-Add an ``Uncertainty`` column to ``costs.csv``
-(install the extra once: ``pip install "pdmbomgen[mc]"``,
-then build with ``--mc`` or set ``mc = true`` under ``[budget]``).
+Add an `Uncertainty` column to `costs.csv`
+(install the extra once: `pip install "pdmbomgen[mc]"`,
+then build with `--mc` or set `mc = true` under `[budget]`).
 
 The convention, in plain words:
 **Best is your median** — the 50/50 point, half the time it costs more.
 **The uncertainty is 1σ**, the 16th and 84th percentiles:
-``Best − σ₋`` to ``Best + σ₊`` spans the middle two-thirds of outcomes.
+`Best − σ₋` to `Best + σ₊` spans the middle two-thirds of outcomes.
 These are standard uncertainties, not worst cases.
 **If in doubt, write `20%`.**
 
@@ -210,14 +226,14 @@ total at its 97.7th percentile, because quantiles don't add.
 ## Read the Monte Carlo
 _What the simulation adds to the dashboard and workbook._
 
-bomgen draws correlated samples of every costed spec
-(split-normal marginals — median Best, the two sigmas as quoted —
-coupled by a Gaussian copula with equicorrelation ρ, default 0.3:
-ignoring correlation understates total risk, which is why the default
-isn't 0; compare Book's 20% default and Smart's 63% "robust default",
-ICEAA 2014).
-Negative draws clip at $0 (warning V19 when that distorts a spec).
-The seed is fixed, so CI builds reproduce exactly.
+bomgen draws correlated samples of every costed spec: your Best is the
+median, your sigmas set each spec's spread, and the specs move together
+rather than independently (which would understate total risk).
+Negative draws clip at $0 (warning V19 when that distorts a spec), and
+the seed is fixed, so CI builds reproduce exactly.
+The statistical model and its citations — split-normal marginals, the
+Gaussian copula with ρ = 0.3 — are specified once, in
+[`BOMGEN_DESIGN.md`](BOMGEN_DESIGN.md) §5.4 and decision D15.
 
 - **P50** — the median total; a budget at P50 overruns half the time.
 - **P70** — NASA's budgeting confidence level; first in the summary line
@@ -235,11 +251,10 @@ The seed is fixed, so CI builds reproduce exactly.
 ![Cost-risk drivers for the FUVC mockup budget](docs/images/mc_drivers.png)
 
 The figures come from the complete worked example in
-[`examples/carruthers/`](examples/carruthers/) — a mockup budget for
-George Carruthers' Far Ultraviolet Camera/Spectrograph, the NRL
-instrument Apollo 16 operated on the lunar surface in 1972
-(illustrative numbers, real pipeline: BOM export, specs table, costs
-table with every uncertainty form, and configuration).
+[`examples/carruthers/`](examples/carruthers/) — a mockup budget themed
+on the Apollo 16 Far Ultraviolet Camera (its README has the history);
+illustrative numbers, real pipeline: BOM export, specs table, costs
+table exercising the main uncertainty forms, and configuration.
 
 The dashboard's headline becomes the median with its +σ/−σ distances
 stacked beside it, physics-result style, with P70 in the summary line
@@ -264,7 +279,8 @@ _One interactive page for reading, one workbook for costing._
 **Dashboard** (`--dashboard`, published as `dashboard.html`):
 
 - A single headline figure — **Budget (Best)**, or the Monte Carlo
-  median ±1σ when `mc` is on — over a one-line summary:
+  median ±1σ when `mc` is on (total part quantity when no costs table
+  is configured) — over a one-line summary:
   specs, RFQ line items, total part quantity, unassigned parts,
   specs costed n/m, and — on diffed builds — changed vs previous.
 - One collapsible group per spec, with Cost (Best) on the row.
@@ -272,7 +288,7 @@ _One interactive page for reading, one workbook for costing._
   When `[links].spec_url_template` is set, each group links its controlled document ("spec doc ↗");
   `{spec}` in the template is URL-encoded.
   Ex.) `spec_url_template = "https://docs.example.edu/{spec}"`.
-- Download buttons for the budget workbook and the BOM page.
+- A download button for the budget workbook, and a link back to the BOM page.
 
 **Budget workbook** (`--budget`, `<stem>_Budget.xlsx`):
 
@@ -294,7 +310,7 @@ _Every warning appears in the yellow banner at the top of every output and in th
 | V10 | Parts covered by no spec, or the specs column is missing | Add specs.csv rows (or map the column) |
 | V11 | A file lists several specs | Nothing — the first listed is the budget category |
 | V12 | A spec'd item sits inside another spec'd subtree | Check for double-counted cost |
-| V13 | A specs.csv row matches no BOM file — planned ahead of CAD, or stale | Nothing if the part is coming; otherwise delete the row |
+| V13 | A specs.csv row matches no BOM file (planned ahead of CAD, or stale), or the specs file is missing | Nothing if the part is coming; otherwise delete the row (or fix the path) |
 | V14 | specs.csv overrides the export's specs column | Nothing — the table is authoritative |
 | V15 | A costs.csv row is a duplicate or holds an unparseable value | Fix the row |
 | V16 | A spec is uncosted, a cost row matches no spec in the BOM yet, or the costs file is missing | Add or prune costs.csv rows |
@@ -328,9 +344,6 @@ _In the vault repository for simplicity, or in a budget repository for separatio
   The tables, `bomgen.toml`, and CI live in their own GitLab repository,
   whose CI clones the vault repository for the BOM.
   Start from [`template-budget-repo/`](template-budget-repo/) —
-  its README walks through `VAULT_REPO_URL`, private-repository tokens, and the weekly schedule.
-  Set `BUDGET_REPO_PROJECT` in the vault repository
-  so every BOM push triggers a budget rebuild
-  (the vault CI's `trigger_budget_rebuild` job);
-  without it, the budget site follows the BOM only weekly.
-  The rollout checklist is in [`BUDGET_PLAN.md`](BUDGET_PLAN.md).
+  its README §"Set it up" is the single home for the setup mechanics
+  (vault URL, tokens, schedules, the push trigger);
+  the rollout checklist around it is in [`BUDGET_PLAN.md`](BUDGET_PLAN.md).

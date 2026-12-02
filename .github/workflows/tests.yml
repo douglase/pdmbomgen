@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 E Douglas, University of Arizona and contributors
+# Run the test suite on every pull request and on pushes to main, across
+# the supported Python range (requires-python = ">=3.11"). The Pages
+# workflow also runs the tests before publishing, but only on main —
+# this workflow is what gates pull requests.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install pdmbomgen with the test extra (includes the mc stack)
+        run: pip install ".[test]"
+      - name: Run tests
+        run: python -m pytest tests/ -v
