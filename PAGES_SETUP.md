@@ -38,10 +38,8 @@ If you host the workbook somewhere else, generate the page with
 `--xlsx-url <URL>` to point the button there. If bomgen writes a page
 with no known workbook location, the button removes itself.
 
-Both pipelines run the test suite before building, and both publish the
-example BOM (`examples/NCC-1701_pdmout.csv`) by default. **Edit
-`BOM_INPUT` and `BOM_CONFIG` in the CI file to publish your real BOM.**
-The input CSV or XML must be committed to the repository.
+Both pipelines run the test suite before building. The input CSV or XML
+must be committed to the repository.
 
 ## Set up GitHub Pages
 _From push to live URL with the included workflow._
@@ -116,14 +114,26 @@ Notes:
 - On self-managed GitLab, an administrator must have configured Pages
   (`pages_external_url` in `gitlab.rb`); everything else is identical.
 
-## Optional site features
-_Environment toggles for the dashboard and historical versions._
+## Environment variables
+_Everything the build reads, set in the CI configuration's `env:` or
+`variables:` block; this section is the single reference for them._
 
-`scripts/build_pages.sh` honors two environment toggles, set in the CI
-configuration's `env:` or `variables:` block. Both are on for this
-repository's demo. (The full list of environment variables the script
-reads — tokens, provenance overrides — is in the README's
-*Environment variables* section.)
+- `BOM_INPUT`, `BOM_CONFIG` — which committed export and configuration
+  file CI publishes (defaults: the NCC-1701 example).
+- `BUILD_DASHBOARD`, `BUILD_HISTORY` — the feature toggles below.
+- `PDMBOMGEN_PAT` (GitHub) / `PDMBOMGEN_TOKEN` (GitLab) — token for
+  installing pdmbomgen when its repository is private.
+- `BUDGET_REPO_PROJECT` — GitLab path of a budget repository to trigger
+  on BOM pushes (the `trigger_budget_rebuild` job).
+- `BOM_SOURCE_REV`, `BOM_SOURCE_URL`, `BOM_PREV_FILE` — provenance and
+  diff overrides when the input lives in a cloned repository (set
+  automatically by the budget-repository CI).
+
+## Optional site features
+_The two feature toggles, in detail._
+
+`scripts/build_pages.sh` honors two environment toggles. Both are on
+for this repository's demo.
 
 - **`BUILD_DASHBOARD=1`** also publishes the budget dashboard
   (`dashboard.html`) and the budget workbook next to the BOM page. Spec

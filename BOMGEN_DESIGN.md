@@ -433,10 +433,10 @@ clones the vault repo for the export:
   rollup carries `cost` per group plus `totalBest`/`costedSpecs` counts.
   **Every other column passes through verbatim** to the Budget sheet (in
   file order, between Note and Spec Document) and into the dashboard
-  tooltip — the templates ship the export-control review set (Hardware /
-  Technology / Software / Intent to Publish Research Product Design /
-  Existing Publication / Rationale / Vendor), but any column works with
-  no config or code change. Usage guide with examples: `BUDGET_GUIDE.md`.
+  tooltip — the templates ship an export-control review set, but any
+  column works with no config or code change. The column list and usage
+  examples live in `BUDGET_GUIDE.md` (single home; the template's
+  costs.csv header is the shipped set).
 - Config-given paths resolve **relative to the config file**, so
   historical tag rebuilds (§5.5) read each tag's own tables. CLI overrides:
   `--specs-csv` / `--costs-csv`. Missing files warn (V13/V16), never abort.
@@ -692,32 +692,14 @@ ECCN, provenance, materials, diff):
   material-derived subset (density, CTE, outgassing TML/CVCM, tensile/yield,
   thermal props) is separately addressed by the **materials_database
   enrichment** plan below.
-- **Material-property enrichment from `materials_database`** (deferred; full
-  design in [`MATERIALS_DB_PLAN.md`](MATERIALS_DB_PLAN.md)). A two-stage
-  design keeps bomgen network-free: an out-of-runtime sync script pulls the
-  database's unauthenticated `/export/raw-json` into a local JSON cache, and
-  bomgen (config-gated, `[materials].enabled`) merges matched properties from
-  that cache into each BOM row at generation time — additive, a no-op when
-  the cache is absent. A complementary path already exists on the database
-  side (`/export/solidworks` → `.sldmat` imported into the CAD material
-  library → properties flow through PDM as ordinary columns, needing no
-  bomgen change).
+- **Material-property enrichment from `materials_database`** —
+  ~~deferred~~ **implemented 2026-07-17** (D10, §5.2); the design record
+  and the still-open Stage A sync idea live in
+  [`MATERIALS_DB_PLAN.md`](MATERIALS_DB_PLAN.md).
 - **Historical / tagged views** — ~~future~~ **implemented 2026-07-19**
-  (D12, §5.5). Original owner-specified design, kept for the record:
-  1. **Change highlighting**: when a row's content differs between the
-     current CSV and the same file at the *previous git commit*, highlight
-     that row **green** in the generated pages, so evolution is visible at
-     a glance. (Needs the caller to supply the prior CSV — same
-     VCS-agnostic pattern as `--source-rev`; bomgen diffs two files, git
-     stays in the build script.)
-  2. **Tagged-version pages**: CI rebuilds the site for **every git tag**
-     on each run (tags recompiled with the *current* generator, so
-     dashboard improvements retroactively apply to all historical source
-     data — no compiled branch needed). Each tag's pages land in a
-     subdirectory; a **dropdown menu** on every page lists the tags.
-  3. **Historical alert**: pages generated from a non-current tag switch
-     the page chrome to **yellow** so the reader knows they're looking at
-     a historical version.
+  (D12, §5.5). The original owner-specified three-point design (green
+  change highlighting, every-tag rebuilds with a version dropdown,
+  yellow historical chrome) is captured in full by §5.5 and D12.
 
 ## Decision log
 | ID | Date | Decision |

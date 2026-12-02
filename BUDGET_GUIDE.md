@@ -226,14 +226,14 @@ total at its 97.7th percentile, because quantiles don't add.
 ## Read the Monte Carlo
 _What the simulation adds to the dashboard and workbook._
 
-bomgen draws correlated samples of every costed spec
-(split-normal marginals — median Best, the two sigmas as quoted —
-coupled by a Gaussian copula with equicorrelation ρ, default 0.3:
-ignoring correlation understates total risk, which is why the default
-isn't 0; compare Book's 20% default and Smart's 63% "robust default",
-ICEAA 2014).
-Negative draws clip at $0 (warning V19 when that distorts a spec).
-The seed is fixed, so CI builds reproduce exactly.
+bomgen draws correlated samples of every costed spec: your Best is the
+median, your sigmas set each spec's spread, and the specs move together
+rather than independently (which would understate total risk).
+Negative draws clip at $0 (warning V19 when that distorts a spec), and
+the seed is fixed, so CI builds reproduce exactly.
+The statistical model and its citations — split-normal marginals, the
+Gaussian copula with ρ = 0.3 — are specified once, in
+[`BOMGEN_DESIGN.md`](BOMGEN_DESIGN.md) §5.4 and decision D15.
 
 - **P50** — the median total; a budget at P50 overruns half the time.
 - **P70** — NASA's budgeting confidence level; first in the summary line
@@ -251,11 +251,10 @@ The seed is fixed, so CI builds reproduce exactly.
 ![Cost-risk drivers for the FUVC mockup budget](docs/images/mc_drivers.png)
 
 The figures come from the complete worked example in
-[`examples/carruthers/`](examples/carruthers/) — a mockup budget for
-George Carruthers' Far Ultraviolet Camera/Spectrograph, the NRL
-instrument Apollo 16 operated on the lunar surface in 1972
-(illustrative numbers, real pipeline: BOM export, specs table, costs
-table with every uncertainty form, and configuration).
+[`examples/carruthers/`](examples/carruthers/) — a mockup budget themed
+on the Apollo 16 Far Ultraviolet Camera (its README has the history);
+illustrative numbers, real pipeline: BOM export, specs table, costs
+table with every uncertainty form, and configuration.
 
 The dashboard's headline becomes the median with its +σ/−σ distances
 stacked beside it, physics-result style, with P70 in the summary line
@@ -345,9 +344,6 @@ _In the vault repository for simplicity, or in a budget repository for separatio
   The tables, `bomgen.toml`, and CI live in their own GitLab repository,
   whose CI clones the vault repository for the BOM.
   Start from [`template-budget-repo/`](template-budget-repo/) —
-  its README walks through `VAULT_REPO_URL`, private-repository tokens, and the weekly schedule.
-  Set `BUDGET_REPO_PROJECT` in the vault repository
-  so every BOM push triggers a budget rebuild
-  (the vault CI's `trigger_budget_rebuild` job);
-  without it, the budget site follows the BOM only weekly.
-  The rollout checklist is in [`BUDGET_PLAN.md`](BUDGET_PLAN.md).
+  its README §"Set it up" is the single home for the setup mechanics
+  (vault URL, tokens, schedules, the push trigger);
+  the rollout checklist around it is in [`BUDGET_PLAN.md`](BUDGET_PLAN.md).
