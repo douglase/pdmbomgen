@@ -3,8 +3,8 @@
 > SOLIDWORKS PDM BOM exports → shareable Excel, HTML, budget dashboards, and cost-risk reports.
 
 This guide renders the repository's Markdown documentation directly —
-every page here is the same file you'd read on GitHub.
-Prefer the [Sphinx edition](../docs/ ':ignore') for the Edit-on-GitHub workflow.
+every page here is the same file you'd read on GitHub,
+and every page ends with an Edit-on-GitHub link.
 
 ## Live compiled examples
 
