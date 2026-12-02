@@ -2,6 +2,7 @@
 _Converts SOLIDWORKS PDM Professional BOM exports into shareable Excel, HTML, and budget reports for UASAL projects._
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Tests](https://github.com/douglase/pdmbomgen/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/douglase/pdmbomgen/actions/workflows/tests.yml)
 [![License scan](https://github.com/douglase/pdmbomgen/actions/workflows/scancode.yml/badge.svg?branch=main)](https://github.com/douglase/pdmbomgen/actions/workflows/scancode.yml) **[Main Branch]**
 
 > [!Important]
