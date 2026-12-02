@@ -1297,3 +1297,72 @@ def test_materials_render_both_outputs(tmp_path):
     row17 = [c.value for c in ws[17] if c.value is not None]
     assert "Density" in row17            # labeled header
     assert "Tensile Strength mpa" in row17  # default underscore->space label
+
+
+# ------------------------------------------------- ECCN on the compiled BOM (D20)
+
+ECCN_BOM = ("Level,Qty,Number,Name\n"
+            "1,1,NCC-FA010.SLDASM,Weldment\n"
+            "1.1,3,NCC-FP030.SLDPRT,Bracket\n"
+            "2,1,NCC-FP031.SLDPRT,Loose Shim\n")
+ECCN_SPECS = "File,Spec\nNCC-FA010.SLDASM,SPEC-WELD-001\n"
+
+
+def _eccn_build(tmp_path, costs, cfg_extra=""):
+    import json
+    (tmp_path / "bom.csv").write_text(ECCN_BOM, encoding="utf-8")
+    (tmp_path / "specs.csv").write_text(ECCN_SPECS, encoding="utf-8")
+    (tmp_path / "costs.csv").write_text(costs, encoding="utf-8")
+    cfgf = tmp_path / "cfg.toml"
+    cfgf.write_text('[budget]\nspecs_file = "specs.csv"\n'
+                    'costs_file = "costs.csv"\n' + cfg_extra,
+                    encoding="utf-8")
+    rc = bomgen.main([str(tmp_path / "bom.csv"), "-c", str(cfgf),
+                      "--html", str(tmp_path / "bom.html"),
+                      "--xlsx", str(tmp_path / "bom.xlsx"), "--quiet"])
+    assert rc == 0
+    page = (tmp_path / "bom.html").read_text(encoding="utf-8")
+    start = page.index("const DATA = ") + len("const DATA = ")
+    return json.loads(page[start:page.index(";\n", start)])
+
+
+def test_eccn_inherited_by_covered_subtree(tmp_path):
+    """Covered rows (the spec'd assembly and its children) carry the
+    spec's ECCN on the compiled BOM; rows with no covering spec stay
+    blank; the column is last in extraCols."""
+    d = _eccn_build(tmp_path, "Spec,WAG,ECCN\nSPEC-WELD-001,1000,9A515.x\n")
+    assert d["extraCols"][-1] == "ECCN"
+    vals = {r["file"]: r["extra"][-1] for r in d["rows"]}
+    assert vals["NCC-FA010.SLDASM"] == "9A515.x"
+    assert vals["NCC-FP030.SLDPRT"] == "9A515.x"  # inherited from assembly
+    assert vals["NCC-FP031.SLDPRT"] == ""         # no covering spec
+
+
+def test_eccn_column_absent_without_costs_column(tmp_path):
+    """No ECCN column in the costs table -> the compiled BOM is unchanged
+    (no empty column appears)."""
+    d = _eccn_build(tmp_path, "Spec,WAG\nSPEC-WELD-001,1000\n")
+    assert "ECCN" not in d["extraCols"]
+
+
+def test_eccn_column_renameable(tmp_path):
+    """[budget].eccn_column maps a differently named costs column,
+    matched like every other header."""
+    d = _eccn_build(tmp_path,
+                    "Spec,WAG,Export Class\nSPEC-WELD-001,1000,EAR99\n",
+                    cfg_extra='eccn_column = "export class"\n')
+    assert d["extraCols"][-1] == "ECCN"
+    assert {r["file"]: r["extra"][-1]
+            for r in d["rows"]}["NCC-FP030.SLDPRT"] == "EAR99"
+
+
+def test_eccn_in_bom_workbook(tmp_path):
+    """The BOM .xlsx gains the same ECCN column with the same values."""
+    openpyxl = pytest.importorskip("openpyxl")
+    _eccn_build(tmp_path, "Spec,WAG,ECCN\nSPEC-WELD-001,1000,9A515.x\n")
+    ws = openpyxl.load_workbook(tmp_path / "bom.xlsx")["BOM"]
+    row17 = [c.value for c in ws[17]]
+    assert "ECCN" in row17
+    col = row17.index("ECCN") + 1
+    vals = [ws.cell(row=r, column=col).value for r in range(18, 22)]
+    assert "9A515.x" in vals

@@ -102,6 +102,13 @@ How costing works:
   *Existing Publication*, *Rationale*, *Vendor* —
   but any column works:
   add `Lead Time` to the CSV and a Lead Time column appears, with no configuration change.
+- **An `ECCN` column classifies the compiled BOM itself** (rename it with
+  `[budget].eccn_column`). Each spec's ECCN stamps every BOM row the spec
+  covers — a quoted assembly's pieces inherit the assembly's ECCN — and the
+  BOM page and BOM workbook gain an ECCN column, searchable like any other.
+  Rows with no covering spec, or whose spec has a blank cell, stay blank;
+  the build log counts what was classified
+  (`info: eccn: 17/18 BOM row(s) classified …`).
 
 -------
 

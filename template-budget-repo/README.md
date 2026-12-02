@@ -51,7 +51,9 @@ variable with `read_api` for private projects), so the dashboard's
 cumulative cost-vs-time chart follows the issue board (with `mc = true`,
 a shaded ±1σ envelope of the simulated running total). Uncosted specs and stale
 rows warn (V16), so the dashboard's *specs costed* count tells you when
-the budget total is incomplete. Every other column passes through to the
+the budget total is incomplete. An `ECCN` column stamps every covered BOM row with its spec's
+classification, adding an ECCN column to the compiled BOM page and
+workbook. Every other column passes through to the
 Budget sheet verbatim — this template ships the export-control review
 set (*Hardware*, *Technology*, *Software*, *Intent to Publish Research
 Product Design*, *Existing Publication*, *Rationale*, *Vendor*); add or
