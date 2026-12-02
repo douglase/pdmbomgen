@@ -489,3 +489,31 @@ def test_no_mc_no_sankey(tmp_path):
     absent; this documents that the sankey rides inside it)."""
     page = _mc_build(tmp_path, COSTS_MC)
     assert "mc" not in _dash_data(page)
+
+
+# ------------------------------------------- dashboard Uncertainty column
+
+def test_uncertainty_column_resolved_for_dashboard(tmp_path):
+    """The rollup names the resolved uncertainty column so the dashboard
+    can show a per-spec Uncertainty column — with --mc (sigma dollars
+    from mc.specs) and without (the raw cell)."""
+    pytest.importorskip("numpy")
+    page = _mc_build(tmp_path, COSTS_MC, argv_extra=("--mc",))
+    d = _dash_data(page)
+    assert d["uncertaintyCol"] == "Uncertainty"
+    assert {s["spec"]: s["uncertainty"] for s in d["mc"]["specs"]} == \
+        {"SPEC-WELD-001": "+30%/-10%", "SPEC-MACH-002": "20%"}
+    # plain build: column name still resolved, raw cells reachable
+    page2 = _mc_build(tmp_path, COSTS_MC)
+    d2 = _dash_data(page2)
+    assert d2["uncertaintyCol"] == "Uncertainty" and "mc" not in d2
+    extras = {s["name"]: (s.get("cost") or {}).get("extra", {})
+              for s in d2["specs"]}
+    assert extras["SPEC-WELD-001"]["Uncertainty"] == "+30%/-10%"
+
+
+def test_uncertainty_column_absent_without_source(tmp_path):
+    """No Uncertainty column in the costs table and no MC -> the page
+    carries an empty column name (the header removes itself client-side)."""
+    page = _mc_build(tmp_path, "Spec,WAG\nSPEC-WELD-001,25000\n")
+    assert _dash_data(page)["uncertaintyCol"] == ""

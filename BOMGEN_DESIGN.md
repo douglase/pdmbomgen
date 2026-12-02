@@ -412,9 +412,11 @@ Two outputs, both optional and off unless requested:
   the BOM page): one unboxed hero figure (Budget Best, or the MC median
   with stacked ±1σ, physics-result style) over a one-line muted summary
   (specs / line items / total qty / unassigned / specs costed / P70),
-  one collapsible group per spec with a single-hue quantity bar and
+  one collapsible group per spec with a single-hue quantity bar,
   a **Cost (Best)** column (WAG/ROM/Quote detail in the tooltip; uncosted
-  specs flagged), live filter, the shared yellow warning banner, and
+  specs flagged), a per-spec **Uncertainty** column (±1σ dollars from
+  the MC, else the raw costs-file cell), live filter, the shared yellow
+  warning banner, and
   relative sibling links to the budget workbook and the BOM page (same
   rule as the Excel download button, D5).
 

@@ -1070,6 +1070,12 @@ def budget_rollup(root: BomNode, cfg: dict, warnings: list[str],
                         "cost": None},
         "costed": costs is not None,
         "costCols": list(cost_cols or []),
+        # the resolved uncertainty column header, so the dashboard can
+        # show a per-spec Uncertainty column even without the MC
+        "uncertaintyCol": next(
+            (h for h in (cost_cols or []) if _spec_key(h) == _spec_key(
+                cfg.get("budget", {}).get("uncertainty_column",
+                                          "Uncertainty"))), ""),
         "orphanCosts": orphan_costs,
         "timeline": timeline,
         "counts": {
