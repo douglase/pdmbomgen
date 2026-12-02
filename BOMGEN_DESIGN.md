@@ -1,6 +1,7 @@
 # bomgen — SolidWorks PDM CSV → Human-Readable BOM Generator
 
-**Design Document · Rev B · 2026-07-12**
+**Design Document · Rev B, 2026-07-12 — maintained in place; the
+decision log (D1–D21, end of this document) records every amendment since.**
 Reference dataset: examples/NCC-1701_pdmout.csv (sanitized real export)
 
 ---
@@ -16,8 +17,10 @@ into two human-readable reports:
    and copy-to-clipboard, distributable with project documentation (no network
    dependencies, no server).
 
-Non-goals (this revision): live PDM API access, BOM diff/compare reports,
-cost roll-up, mass roll-up (see §10 Future Work).
+Non-goals at Rev B — change highlighting (§5.5, D12) and the budget/cost
+rollup (§5.4, D11/D14) have since been built; still out of scope: live
+PDM API access, a two-export BOM compare mode, mass roll-up (see §10
+Future Work).
 
 ### Prior art surveyed (2026-07)
 - **InteractiveHtmlBom** (openscopeproject, MIT) — pattern source for
@@ -71,7 +74,7 @@ through one CI build:
                 │
                 ▼
    OUTDIR/  index.html · <stem>_BOM.xlsx · dashboard.html ·
-            <stem>_Budget.xlsx · versions.js · v/<tag>/…
+            <stem>_Budget.xlsx · mc_charts/ · versions.js · v/<tag>/…
                 │  uploaded as the Pages artifact
                 ▼
    GitHub Pages / GitLab Pages   (outputs cross-link by relative
@@ -97,10 +100,19 @@ join the chain where they are consumed:
    ([materials].cache_file)                 │
    specs.csv ──► read_spec_table ► apply_spec_table (V13–V14; the table
    ([budget].specs_file)                    │        wins over the column)
-   costs.csv ──► read_cost_table ───────────┤
-   ([budget].costs_file)                    ▼
-                                      budget_rollup (V10–V12, V15–V16;
-                                            │        cost + Best per spec)
+   costs.csv ──► read_cost_table ──────┬────┤
+   ([budget].costs_file)               │    ▼
+                                       │  apply_eccn   (D20: per-row ECCN
+                                       │    │           from covering spec)
+                                       │    ▼
+                                       └► budget_rollup (V10–V12, V15–V16,
+                                            │        V22; cost + Best per
+                                            │        spec + spend timeline)
+                                            ▼
+                                        _run_mc      (D15/D18/D19, V17–V21:
+                                            │         MC stats, timeline
+                                            │         envelope, WBS sankey,
+                                            │         charts via mc_plots)
          ┌───────────────┬──────────────────┼────────────────────┐
          ▼               ▼                  ▼                    ▼
     write_excel      write_html     write_budget_xlsx     write_dashboard
@@ -210,6 +222,7 @@ BomNode
   material_props: dict # materials-database enrichment (D10), {} when off
   specs: list[str]     # spec-doc refs from columns.specs cell (§5.4, D11)
   spec: str            # primary (first) spec ref, "" when none
+  eccn: str            # from the covering spec's costs row (D20), else ""
   diff: str            # ""|"changed"|"added" vs --diff-against (§5.5, D12)
 ```
 
@@ -455,8 +468,9 @@ vendored golden oracle. Outputs: the median-±1σ hero figure with **P70
 (NASA budgeting confidence level)** and both charts on the dashboard (offline vega-embed
 bundle inlined only when MC runs, ≈0.9 MB), a static **Monte Carlo**
 workbook sheet (the D11 formulas exception does not extend to it), and
-`mc_charts/{scurve,drivers}.{vl.json,svg,png}`. numpy missing → V20;
-charts missing → V21; neither ever fails the build.
+`mc_charts/{scurve,drivers,sankey,timeline}.{vl.json,svg,png}` (sankey:
+D19; timeline: D17/D18, rendered with or without MC). numpy missing →
+V20; charts missing → V21; neither ever fails the build.
 
 CI: `scripts/build_pages.sh` publishes both when `BUILD_DASHBOARD=1`
 (opt-in so spec-less repos don't get a permanent V10 warning).
@@ -539,6 +553,13 @@ excel_font = "Aptos Narrow"
 
 Config lookup order: `--config PATH` → `./bomgen.toml` → built-in defaults.
 
+Sections added after Rev B — `[links]` (§5.2 D9, §5.4 spec links, D20
+ECCN links), `[budget]` (§5.4: tables, Monte Carlo, timeline, WBS,
+ECCN), `[materials]` (§5.2 D10), and `[diff]` (§5.5 D12) — are
+specified in those sections; the shipped `bomgen.toml` documents every
+key with a comment, and `DEFAULT_CONFIG` in `bomgen/__init__.py` is the
+authoritative key list and defaults.
+
 ---
 
 ## 7. Validation (fail loudly, report all findings at once)
@@ -583,11 +604,13 @@ the generator's stderr. No warnings → no banner.
 ```
 bomgen INPUT.{csv|xml} [-c bomgen.toml] [--xlsx [OUT]] [--html [OUT]] [--both]
                        [--budget [OUT]] [--dashboard [OUT]]
+                       [--specs-csv PATH] [--costs-csv PATH]
+                       [--mc] [--mc-samples N] [--mc-seed S] [--mc-correlation R]
                        [--xlsx-url URL] [--materials-cache PATH]
                        [--diff-against PREV] [--historical LABEL]
                        [--source-rev REV] [--repo NAME] [--branch NAME]
                        [--commit SHA] [--source-url URL] [--source-path PATH]
-                       [-o OUTDIR] [--quiet]
+                       [-o OUTDIR] [--quiet] [--version]
 ```
 - `--xlsx-url` overrides the HTML download-button target (§5.2, D5).
 - `--budget` / `--dashboard` write the spec/RFQ budget outputs (§5.4, D11).
@@ -608,8 +631,9 @@ single-file philosophy — one file of logic, no internal package split);
 stdlib + `openpyxl` only (`tomllib` is stdlib ≥3.11). Packaged for
 installation via `pyproject.toml` at the repo root (D7) — `pip install
 bomgen` gives a `bomgen` console script and `python -m bomgen` both; a
-clone still works dependency-free by running `python -m bomgen` from the
-repo root without installing. Exit 0 clean, 1 validation error, 2 usage
+clone still works without installing by running `python -m bomgen` from
+the repo root (openpyxl must be present for the Excel outputs; the HTML
+outputs are stdlib-only). Exit 0 clean, 1 validation error, 2 usage
 error.
 
 ## 8.1 Packaging & downstream vault repos (D7, D8)
@@ -646,6 +670,10 @@ pattern:
 See `template-repo/SETUP.md` for the bootstrap steps.
 
 ## 9. Testing
+Original Rev B plan (all built, since grown to ~150 tests across
+`tests/test_bomgen.py`, `test_mc.py`, and `test_timeline.py` — budget
+tables, Monte Carlo against the vendored oracle, timeline, Sankey,
+ECCN, provenance, materials, diff):
 - Golden-file test: sample CSV → compare parsed tree (paths, qty_total) to a
   checked-in JSON snapshot.
 - Round-trip sanity: Σ(leaf qty_total) invariant under tree rebuild.

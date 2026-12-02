@@ -124,14 +124,14 @@ How costing works:
 ## Step 2b: Add uncertainties (optional)
 _One more costs.csv column turns the budget into a cost-risk model._
 
-Add an ``Uncertainty`` column to ``costs.csv``
-(install the extra once: ``pip install "pdmbomgen[mc]"``,
-then build with ``--mc`` or set ``mc = true`` under ``[budget]``).
+Add an `Uncertainty` column to `costs.csv`
+(install the extra once: `pip install "pdmbomgen[mc]"`,
+then build with `--mc` or set `mc = true` under `[budget]`).
 
 The convention, in plain words:
 **Best is your median** — the 50/50 point, half the time it costs more.
 **The uncertainty is 1σ**, the 16th and 84th percentiles:
-``Best − σ₋`` to ``Best + σ₊`` spans the middle two-thirds of outcomes.
+`Best − σ₋` to `Best + σ₊` spans the middle two-thirds of outcomes.
 These are standard uncertainties, not worst cases.
 **If in doubt, write `20%`.**
 
@@ -280,7 +280,8 @@ _One interactive page for reading, one workbook for costing._
 **Dashboard** (`--dashboard`, published as `dashboard.html`):
 
 - A single headline figure — **Budget (Best)**, or the Monte Carlo
-  median ±1σ when `mc` is on — over a one-line summary:
+  median ±1σ when `mc` is on (total part quantity when no costs table
+  is configured) — over a one-line summary:
   specs, RFQ line items, total part quantity, unassigned parts,
   specs costed n/m, and — on diffed builds — changed vs previous.
 - One collapsible group per spec, with Cost (Best) on the row.
@@ -288,7 +289,7 @@ _One interactive page for reading, one workbook for costing._
   When `[links].spec_url_template` is set, each group links its controlled document ("spec doc ↗");
   `{spec}` in the template is URL-encoded.
   Ex.) `spec_url_template = "https://docs.example.edu/{spec}"`.
-- Download buttons for the budget workbook and the BOM page.
+- A download button for the budget workbook, and a link back to the BOM page.
 
 **Budget workbook** (`--budget`, `<stem>_Budget.xlsx`):
 
@@ -310,7 +311,7 @@ _Every warning appears in the yellow banner at the top of every output and in th
 | V10 | Parts covered by no spec, or the specs column is missing | Add specs.csv rows (or map the column) |
 | V11 | A file lists several specs | Nothing — the first listed is the budget category |
 | V12 | A spec'd item sits inside another spec'd subtree | Check for double-counted cost |
-| V13 | A specs.csv row matches no BOM file — planned ahead of CAD, or stale | Nothing if the part is coming; otherwise delete the row |
+| V13 | A specs.csv row matches no BOM file (planned ahead of CAD, or stale), or the specs file is missing | Nothing if the part is coming; otherwise delete the row (or fix the path) |
 | V14 | specs.csv overrides the export's specs column | Nothing — the table is authoritative |
 | V15 | A costs.csv row is a duplicate or holds an unparseable value | Fix the row |
 | V16 | A spec is uncosted, a cost row matches no spec in the BOM yet, or the costs file is missing | Add or prune costs.csv rows |

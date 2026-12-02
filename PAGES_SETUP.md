@@ -15,6 +15,10 @@ deploys them together:
 _site/  (GitHub)  or  public/  (GitLab)
 ├── index.html                   # the interactive BOM page
 ├── <input-stem>_BOM.xlsx        # the Excel BOM, linked by the button
+├── dashboard.html               # BUILD_DASHBOARD=1: the budget dashboard
+├── <input-stem>_Budget.xlsx     #   …and the budget workbook
+├── mc_charts/                   #   …and each chart as .vl.json/.svg/.png
+├── v/<tag>/                     # BUILD_HISTORY=1: one page set per git tag
 ├── guide/                       # this documentation as a docsify site
 │                                #   (scripts/build_docsify.sh; its landing
 │                                #   page links every compiled example)
@@ -117,7 +121,9 @@ _Environment toggles for the dashboard and historical versions._
 
 `scripts/build_pages.sh` honors two environment toggles, set in the CI
 configuration's `env:` or `variables:` block. Both are on for this
-repository's demo.
+repository's demo. (The full list of environment variables the script
+reads — tokens, provenance overrides — is in the README's
+*Environment variables* section.)
 
 - **`BUILD_DASHBOARD=1`** also publishes the budget dashboard
   (`dashboard.html`) and the budget workbook next to the BOM page. Spec

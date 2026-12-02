@@ -111,6 +111,10 @@ The **Note** and **Vendor** columns are yours for context ("ROM from
 vendor letter June 2026"). The export-control columns (Hardware,
 Technology, Software, …) pass straight through to the budget workbook
 for the review — plain text, write what the reviewer needs.
+Two of the optional columns do extra work:
+**WBS** groups categories into budget lines for the cost-growth chart,
+and **ECCN** stamps the export classification onto every part the
+category covers, linked to its official definition.
 
 **NOTE:** if your project uses the **Issue** column, paste each
 category's GitLab issue link there and leave **Due** alone — the

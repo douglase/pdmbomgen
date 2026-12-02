@@ -21,7 +21,7 @@ imaging Earth's geocorona and recording ultraviolet spectra.
 |---|---|
 | [`fuvc_pdmout.csv`](fuvc_pdmout.csv) | A PDM-style BOM export — note it has **no specs column** |
 | [`specs.csv`](specs.csv) | Table-driven category assignment, subtree coverage, and one planned-ahead part (`FUVC-DC001`) that isn't in the CAD yet |
-| [`costs.csv`](costs.csv) | WAG/ROM/Quote maturity, every uncertainty grammar form, and the export-control passthrough columns |
+| [`costs.csv`](costs.csv) | WAG/ROM/Quote maturity, every uncertainty grammar form, WBS grouping, ECCN classification, GitLab issue links with due dates, and the export-control passthrough columns |
 | [`bomgen.toml`](bomgen.toml) | A complete project configuration with the Monte Carlo on |
 
 ## Build it
@@ -33,8 +33,13 @@ bomgen fuvc_pdmout.csv --both --budget --dashboard -o site
 # open site/fuvc_pdmout_Dashboard.html
 ```
 
-What to look for on the dashboard: the P50/P70/±σ tiles, the S-curve
-with its P70 guide, the variance drivers (the electrographic detector's
-50% WAG dominates — exactly the insight the chart exists to surface),
-the "spec doc ↗" links, and the blue box reporting the planned dust
-cover that hasn't reached the CAD export yet.
+What to look for on the dashboard: the median-±1σ headline with P70 in
+its summary line, the S-curve with its P70 guide, the variance drivers
+(the electrographic detector's +75%/−40% WAG carries 81% of the total
+variance — exactly the insight the chart exists to surface), the
+baseline→2σ Sankey by WBS element, the spend timeline with its ±1σ
+envelope stepped at each GitLab-issue due date, the "spec doc ↗" links,
+and the blue box reporting the planned dust cover that hasn't reached
+the CAD export yet. On the BOM page, the ECCN column marks the detector
+subtree `6A002.a`, each value linked to its Commerce Control List
+entry.

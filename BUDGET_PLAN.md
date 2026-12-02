@@ -26,8 +26,9 @@ budget repo (specs.csv + costs.csv + CI)        — WHAT it costs
 - **The budget repo is the primary cost model** (owner decision; a
   high-level Smartsheet persists, carrying only per-spec Best totals from
   the Budget sheet's TOTAL row).
-- Rollups happen in Python at build time: dashboard gets Budget (Best) /
-  Specs costed tiles and a per-spec Cost (Best) column; the downloadable
+- Rollups happen in Python at build time: the dashboard headline carries
+  Budget (Best), its summary line the specs-costed count, and each spec
+  row a Cost (Best) column; the downloadable
   budget workbook's Budget sheet is prefilled from `costs.csv` with a live
   Best chain. Uncosted specs warn (V16) so totals are never quietly
   incomplete.
@@ -46,7 +47,7 @@ budget repo (specs.csv + costs.csv + CI)        — WHAT it costs
    so a few rows cover many parts; the V10 unassigned count on the
    dashboard shows what's left).
 4. Fill `costs.csv` with the current WAG/ROM/Quote state; the V16 warnings
-   and the "Specs costed" tile track coverage.
+   and the dashboard's specs-costed count track coverage.
 5. Add a weekly pipeline schedule (**Build → Pipeline schedules**) so the
    site follows vault commits and upstream pdmbomgen fixes.
 6. In the **vault repo**, set CI/CD variable `BUDGET_REPO_PROJECT` to the

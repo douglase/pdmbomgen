@@ -26,7 +26,9 @@ From one PDM export, bomgen produces:
 _What must be installed, and what pip installs for you._
 
 - Python 3.11 or later (the standard-library `tomllib` is required).
-- [openpyxl](https://openpyxl.readthedocs.io/) — the only runtime dependency; pip installs it automatically.
+- [openpyxl](https://openpyxl.readthedocs.io/) — the only required runtime dependency; pip installs it automatically.
+- numpy, [Altair](https://altair-viz.github.io/), and vl-convert — Monte Carlo cost risk and charts only;
+  installed by `pip install "pdmbomgen[mc]"`.
 - [pytest](https://docs.pytest.org/en/stable/) — tests only; installed by `pip install ".[test]"`.
 
 ## Installation
@@ -114,6 +116,8 @@ _Each feature is off until configured; each links its own guide._
   median-±1σ headline with P70, an S-curve, variance-driver charts, and
   a baseline→2σ Sankey by WBS element (optional `WBS` column)
   (`pip install "pdmbomgen[mc]"`).
+  An `ECCN` column stamps every covered BOM row with its spec's export
+  classification, each value linked to its Commerce Control List definition.
   Worked examples: [`BUDGET_GUIDE.md`](BUDGET_GUIDE.md); rollout plan: [`BUDGET_PLAN.md`](BUDGET_PLAN.md).
 - **Change highlighting and history** — `--diff-against PREV.csv` highlights changed and added rows green in every output;
   `BUILD_HISTORY=1` in CI rebuilds every git tag with yellow historical styling and a version dropdown.
@@ -177,7 +181,7 @@ _Quick overview of how to add or change content in this repository._
    following the [git-flow guide](https://uasal.github.io/uasal_development_guide/git/git-flow-guide.html).
 3. Make the change; run the local tests below.
    When derivation rules change, update [`BOMGEN_DESIGN.md`](BOMGEN_DESIGN.md) in place —
-   it is the living design record (input-format findings, the decision log D1–D14, data-flow diagrams, open items).
+   it is the living design record (input-format findings, the decision log, data-flow diagrams, open items).
 4. Open a draft pull request, fill in the description, and link the issue.
 5. Squash and merge once approved.
 

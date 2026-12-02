@@ -20,9 +20,10 @@ budget repo (THIS: specs.csv + costs.csv + CI)    — WHAT it costs
 Each CI build clones the vault repository, joins the BOM to the two
 tables committed here, and publishes to GitLab Pages:
 
-- `dashboard.html` — the budget by spec: Best-dollar tiles, per-spec
-  totals with export-control details in the tooltips, collapsible part
-  groups, spec-document links, and download buttons for both workbooks
+- `dashboard.html` — the budget by spec: the Best-dollar (or median-±1σ)
+  headline, per-spec totals with export-control details in the tooltips,
+  collapsible part groups, spec-document links, and a download button
+  for the budget workbook
 - `index.html` — the full interactive BOM page
 - `<stem>_Budget.xlsx` — the budget workbook, WAG/ROM/Quote prefilled
   from `costs.csv` with a live `Best = Quote, else ROM, else WAG` chain
@@ -38,27 +39,33 @@ needs a specs column. Rows naming files that left the BOM warn (V13)
 instead of silently rotting.
 
 **`costs.csv`** (`Spec,WAG,ROM,Quote[,Uncertainty,Note,…]`) — spec-level
-dollars, any subset filled; values like `$12,000` parse. The
-`Uncertainty` column (for example `20%` or `+30%/-10%`, 1σ around Best
-as the median) drives the Monte Carlo cost-risk rollup: P50/P70 tiles,
-an S-curve, variance-driver charts, and — with the `WBS` column
-grouping specs into WBS elements — a baseline→2σ cost-growth Sankey on
-the dashboard, plus a Monte Carlo sheet in the workbook. The `Issue` and `Due` columns add the
-**spend timeline**: link each row to its GitLab procurement issue and
-CI polls the issue's due date into `Due` before every build
-(`scripts/sync_issue_dates.py`; set a `GITLAB_ISSUE_TOKEN` CI/CD
-variable with `read_api` for private projects), so the dashboard's
-cumulative cost-vs-time chart follows the issue board (with `mc = true`,
-a shaded ±1σ envelope of the simulated running total). Uncosted specs and stale
-rows warn (V16), so the dashboard's *specs costed* count tells you when
-the budget total is incomplete. An `ECCN` column stamps every covered BOM row with its spec's
-classification, adding an ECCN column to the compiled BOM page and
-workbook. Every other column passes through to the
-Budget sheet verbatim — this template ships the export-control review
-set (*Hardware*, *Technology*, *Software*, *Intent to Publish Research
-Product Design*, *Existing Publication*, *Rationale*, *Vendor*); add or
-remove columns freely. Worked examples for both tables are in
-`BUDGET_GUIDE.md` in the pdmbomgen repository.
+dollars, any subset filled; values like `$12,000` parse. Uncosted specs
+and stale rows warn (V16), so the dashboard's *specs costed* count tells
+you when the budget total is incomplete. Four optional columns do extra
+work:
+
+- **`Uncertainty`** (for example `20%` or `+30%/-10%`, 1σ around Best as
+  the median) drives the Monte Carlo cost-risk rollup: the median-±1σ
+  headline with P70, an S-curve, and variance-driver charts on the
+  dashboard, plus a Monte Carlo sheet in the workbook.
+- **`WBS`** groups specs into WBS elements for the baseline→2σ
+  cost-growth Sankey.
+- **`Issue`** and **`Due`** add the **spend timeline**: link each row to
+  its GitLab procurement issue and CI polls the issue's due date into
+  `Due` before every build (`scripts/sync_issue_dates.py`; set a
+  `GITLAB_ISSUE_TOKEN` CI/CD variable with `read_api` for private
+  projects), so the cumulative cost-vs-time chart follows the issue
+  board — with `mc = true`, under a shaded ±1σ envelope of the simulated
+  running total.
+- **`ECCN`** stamps every covered BOM row with its spec's classification,
+  adding a CCL-linked ECCN column to the compiled BOM page and workbook.
+
+Every other column passes through to the Budget sheet verbatim — this
+template ships the export-control review set (*Hardware*, *Technology*,
+*Software*, *Intent to Publish Research Product Design*, *Existing
+Publication*, *Rationale*, *Vendor*); add or remove columns freely.
+Worked examples for both tables are in `BUDGET_GUIDE.md` in the
+pdmbomgen repository.
 
 Commit a change to either table (or wait for the weekly schedule to pick
 up vault and tool changes) and the site rebuilds.
